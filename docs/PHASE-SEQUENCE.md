@@ -1,0 +1,43 @@
+# NgWorkbench — Phase Sequence (CR-001 revision)
+
+CR-001 artifact · 2026-12-28 · Status: PROPOSED — supersedes the master-instruction phase prompts wherever they assume a local authoritative SQLite. Every owner approval gate is retained; nothing proceeds without explicit owner command. Operational actions (install, configure, credentials, network, machine settings) are separately approval-gated per CR-001 §6/§D — phase approval does not authorize them.
+
+Sources: master instructions (phases 0–6), CR-001 work order A–E, DECISIONS.md D-017…D-020 + ADR-001, ARCHITECTURE.md §§18–20, SERVER-OPERATIONS.md.
+
+## Standing rules (unchanged)
+
+- progress.md at repo root is the source of truth: plan entries BEFORE changes, checkpoints after, never overwrite history, never mark a phase approved on the owner's behalf.
+- No commits/pushes/releases without explicit owner approval. No unapproved dependencies/services. No secrets in logs or source control.
+- If host/network/credentials are unavailable: implement only approved interfaces and tests with safe local mocks; never invent production settings or claim end-to-end server verification (CR-001 §E).
+- Untested compatibility claims are forbidden; documentation facts vs tested facts labelled separately.
+
+## Client workstream (master-instruction phases, revised)
+
+| Phase | Status | Revised content |
+|---|---|---|
+| 0 | COMPLETE (owner-approved) | Environment inspection, questions, layout decision |
+| 1 | COMPLETE | Architecture documents; P-01/P-03/P-05 approved (D-014…D-016); SQLCipher required (D-013); CR-001 revisions (D-017…D-020, ADR-001); remaining proposals P-02/P-04/P-06/P-07/P-09/P-11/P-12 approved (D-027); action D decisions D-021…D-026 registered |
+| 2 | **IN PROGRESS — owner command 2026-12-28 15:00 ("begin phase 2")** | Shell + window manager + studio placeholders + core-api skeleton + design tokens. Dependency approval includes SQLCipher client build verification [O-10]. Approved stack D-007/D-021/D-027; library documentation before library code; TDD |
+| 3 | REVISED | Domain entities + artifact graph + **client cache schema** + durable outbox + **sync contracts** (op format, revisions, conflict journal) + versioned migrations + tests. Server-side schema work moves to S2/S3; local mocks stand in for the host until approved |
+| 4 | REVISED | Navigation, context, tabs, inspector + **sync-state UI** (synced/pending/offline/conflict), conflict-review surface, host-reachability indicator |
+| 5 | REVISED | Filesystem service (roots, relocation, watcher, Trash), search, integration ports + **file-backup queue/push** + backup/restore boundary (server DB backups via host API; cache rebuild) |
+| 6 | REVISED | Verification vs acceptance gates + **outage/sync/version-negotiation/restore-drill tests** + security review (tailnet-only exposure, auth, secrets) + studio handoff guide |
+
+## Server workstream (new — S1…S5)
+
+Each step: plan entry in progress.md → owner approval → execute → tests/report → checkpoint. Machine actions only after the exact intended changes are shown and approved.
+
+| Step | Content | Gate / dependencies |
+|---|---|---|
+| S1 | Host baseline: distro CONFIRMED Debian 13 trixie minimal [D-022] (official-doc support evidence for i5-3230M/4 GB recorded); install plan (wipes laptop, F3 confirmed); minimal service inventory; firewall/power/LUKS [D-026] design shown exactly | Owner approves INSTALL + machine settings BEFORE any action (distro choice already confirmed). Nothing installed yet |
+| S2 | Service skeleton: minimal authenticated API — Rust + axum + rusqlite 0.44.0 bundled-sqlcipher, TCP 8790 tailnet-only [D-023; rusqlite version corrected 0.41→0.44.0 by D-028]; per-device token auth (hashes server-side, Keychain client-side), health endpoint, server SQLCipher build verification [O-11], SQLite pin ≥ 3.54.0 [D-021/D-028], supervision/boot-start. Build and test with local mocks first; host deployment only after S1 approval | O-11 build verification; O-09 key details (approach D-025); stack/port confirmed D-023 |
+| S3 | Sync implementation: push/pull, base-revision checks, idempotent replay, conflict journal, version negotiation, wipe-and-resync; end-to-end tests against the approved host (or mocks until reachable) | S2 approved; Phase 3 contracts approved |
+| S4 | Backup/restore: server DB backups + file-backup intake + retention pruning + restore drills; secondary encrypted copy on the Mac, DB retention daily 14 + weekly 8, monthly drill [D-024] | D-024 resolved (O-13); S3 approved |
+| S5 | Hardening + operations: firewall rules applied (exact rules approved), token rotation procedure, runbook completion, failure-scenario drills, monitoring, security review | All prior steps; each machine change separately approved |
+
+## Interleaving and acceptance
+
+- Client phases and server steps interleave only at owner direction; Phase 2 start remains on explicit owner command.
+- Acceptance evidence per phase/step: commands + results in progress.md; TRACEABILITY.md rows updated (AR-28…AR-34 for server work).
+- Release gates (vision Stage 8) extended: outage behaviour, sync correctness, version negotiation, restore drills, tailnet-only exposure review.
+- Open decisions blocking server work: O-12 INSTALL approval (distro confirmed D-022), O-09 key details (approach D-025), O-11 Linux build verification. RESOLVED: service stack + port (D-023), O-13/F6 remainder (D-024), pin (D-021), LUKS (D-026). Client proposals all approved (D-027); Phase 2 in progress.

@@ -2,11 +2,11 @@ NgWorkbench: Full Project Operating System Vision
 
 Product direction
 
-NgWorkbench should grow from a project organizer into a local-first work environment where a person can plan, create, manage, review, and deliver projects without constantly switching between unrelated apps. A project should bring together its documents, presentations, data, tasks, research, files, schedule, time records, and delivery outputs.
+NgWorkbench should grow from a project organizer into a local-first work environment where a person can plan, create, manage, review, and deliver projects without constantly switching between unrelated apps. A project should bring together its documents, presentations, data, tasks, research, files, schedule, time records, and delivery outputs. [CR-001 note 2026-12-28: "local-first" is redefined by owner decisions D-017/D-018 — the authoritative shared database lives on a dedicated host; the client keeps a non-authoritative local cache and offline write queue so core work continues offline. See "Authoritative data host (CR-001)" below and docs/DECISIONS.md ADR-001.]
 
 The app should not attempt to rebuild every professional application at once. The long-term vision below is a product catalogue, not a commitment to ship every item in the first release. Build it in independently useful systems, preserve users’ files in accessible formats, and let the user approve scope and trade-offs before each major system begins.
 
-This vision extends the existing development plan. It retains its local-first principles, ordinary project folders, English interface, single-user starting point, macOS Ventura and Intel target, and proposed Tauri 2, React, TypeScript, and SQLite stack unless the owner approves a change. The original five-phase MVP roadmap is too small for this broader scope and should be replaced with staged milestones after the foundational product decisions are confirmed.
+This vision extends the existing development plan. It retains its local-first principles, ordinary project folders, English interface, single-user starting point, macOS Ventura and Intel target, and proposed Tauri 2, React, TypeScript, and SQLite stack unless the owner approves a change. The original five-phase MVP roadmap is too small for this broader scope and should be replaced with staged milestones after the foundational product decisions are confirmed. [CR-001 note 2026-12-28: the owner HAS approved a change — authoritative SQLite moves to a dedicated Linux host behind an authenticated API (D-017/D-019); the client stack is unchanged and its local SQLite becomes a non-authoritative cache (D-018). Offline behaviour redefined per D-018; see ADR-001.]
 
 Product principles
 
@@ -20,7 +20,7 @@ Create and edit in place. Users should be able to produce useful documents, slid
 Files remain the user’s. Project content should be stored in ordinary folders and use documented, exportable formats wherever practical.
 
 •
-Local-first by default. Core functions should work offline. Network services, AI providers, and sync must be optional and explicit.
+Local-first by default. Core functions should work offline. Network services, AI providers, and sync must be optional and explicit. [CR-001 superseding note 2026-12-28 (D-017/D-018): the authoritative database is remote (dedicated host). Core functions still work offline via a non-authoritative local cache + durable write queue that syncs when the host is reachable; the server is the sole authority. AI providers and multi-user collaboration remain optional/explicit; single-user sync is now part of the approved core design.]
 
 •
 One coherent workbench. Search, navigation, linking, templates, and automation should work across the product’s different systems.
@@ -119,7 +119,7 @@ Define competitive workflows for scheduling, time zones, recurrence, reminders, 
 
 What a competitive release must prove
 
-For each studio, first define the users and jobs it is meant to serve. Turn them into end-to-end tests using realistic project data. Required workflows must pass on the minimum supported Mac, including after restart and, where applicable, offline. Include keyboard access, accessibility checks, recovery, and performance tests. Test supported document and media formats with a maintained sample corpus. Record import/export differences instead of silently losing content.
+For each studio, first define the users and jobs it is meant to serve. Turn them into end-to-end tests using realistic project data. Required workflows must pass on the minimum supported Mac, including after restart and, where applicable, offline. Include keyboard access, accessibility checks, recovery, and performance tests. Test supported document and media formats with a maintained sample corpus. Record import/export differences instead of silently losing content. [CR-001 note 2026-12-28: "offline" now means host/network unreachable — core editing must continue from the local cache + outbox and reconcile on reconnect (D-018); release tests must include host-outage and sync-reconciliation scenarios.]
 
 The competitive release bar is all agreed critical workflows pass, with no unresolved release-blocking defects. Advanced workflows may be sequenced into later milestones, but they remain part of the approved end-state and cannot be silently dropped. A release may claim parity only for the use cases whose complete matrix has passed. Measure startup, editing latency, search, large-file handling, autosave, recovery, and export against targets set before implementation.
 
@@ -770,7 +770,7 @@ Undo and trash: Provide defined recovery windows and avoid permanent deletion wi
 Database migrations: Version schema changes and protect existing project data during upgrades.
 
 5.
-Offline operation: Keep core project, editing, search, and planning functions available without a network connection.
+Offline operation: Keep core project, editing, search, and planning functions available without a network connection. [CR-001 note 2026-12-28 (D-018): satisfied via non-authoritative local cache + durable outbox; writes queue while the host is unreachable and sync on reconnect; conflicts are journaled for owner review, never silently resolved.]
 
 6.
 Privacy controls: Make data location, external connections, AI use, and telemetry status visible and configurable.
@@ -923,7 +923,7 @@ Add AI only after the owner approves providers, data boundaries, costs, and priv
 
 Stage 8 — Stabilization and supported release
 
-Test upgrades, recovery, large projects, accessibility, offline use, file-format round trips, browser security updates, and performance on the declared minimum hardware and macOS version. Document supported formats, parity results, and limitations. Release a studio as competitive only when its required professional workflows pass its parity matrix and it has no unresolved release-blocking defects. Do not let the suite’s brand promise exceed the capability of its weakest claimed studio.
+Test upgrades, recovery, large projects, accessibility, offline use, file-format round trips, browser security updates, and performance on the declared minimum hardware and macOS version. Document supported formats, parity results, and limitations. Release a studio as competitive only when its required professional workflows pass its parity matrix and it has no unresolved release-blocking defects. Do not let the suite’s brand promise exceed the capability of its weakest claimed studio. [CR-001 note 2026-12-28: stabilization must also pass host-outage editing + sync-reconciliation tests, server/client version-negotiation tests, backup restore drills, and the security/health checks in docs/SERVER-OPERATIONS.md (D-017…D-020).]
 
 Decisions to resolve before committing the implementation roadmap
 
@@ -942,7 +942,7 @@ Which file formats are mandatory for documents, presentations, and spreadsheets?
 Is macOS Ventura on Intel still the required launch target, even if that limits editor libraries, packaging, performance, or format compatibility?
 
 5.
-Must the app remain fully local-first and single-user, or should cloud sync and collaboration be considered as optional future systems?
+Must the app remain fully local-first and single-user, or should cloud sync and collaboration be considered as optional future systems? — PARTIALLY RESOLVED by owner via CR-001 (2026-12-28, D-017…D-020): single-user retained; the authoritative database is hosted on a dedicated Linux laptop reached over an approved private network + Tailscale; offline editing with queued sync is approved core behaviour (D-018). Multi-user collaboration and public cloud sync remain OPEN optional future systems.
 
 6.
 Are external services, paid services, user-provided API keys, telemetry, and AI providers allowed? Which must remain strictly optional?
@@ -986,6 +986,10 @@ Which of the six studios should be delivered first after the reliable project-wo
 Scope and completion rule
 
 Treat the 232 entries as a structured suite backlog. They are not all first-release requirements, but every area marketed as part of the completed suite must meet its agreed competitive parity bar. For each system, define its user stories, named benchmarks, data model, supported formats, dependencies, permissions, risks, tests, performance targets, and acceptance criteria before implementation. Build and test one approved milestone at a time. Ask about any material ambiguity rather than silently deciding it. Do not claim the product is a complete “project work suite” or a market-leading alternative in a studio until the relevant parity matrix and acceptance tests pass.
+
+Authoritative data host (CR-001, added 2026-12-28)
+
+By owner change request CR-001 and decisions D-017…D-020 (docs/DECISIONS.md, ADR-001), the authoritative shared database is hosted on a dedicated Lenovo ThinkPad (Intel i5-3230M, 4 GB RAM, 224 GB SSD) running a supported Linux distribution (distro choice pending, O-12), serving only this app's data service and minimal approved companions. The desktop client runs on approved user devices (currently only the Ventura Intel Mac) and never opens the authoritative database file directly; all access goes through an authenticated application API over an approved private network extended by Tailscale (WireGuard overlay, no public ports/listeners/DNS). The client keeps a non-authoritative SQLCipher-encrypted local cache plus a durable write queue: core editing continues while the host is unreachable and reconciles on reconnect, with conflicts journaled for owner review (D-018). Project files remain ordinary user-owned folders local to the client, with backup copies pushed to the host; the database stores metadata and relative references only. Both the server database and the client cache are SQLCipher-encrypted (D-013 re-scoped). The host is treated as an unreliable server: health checks, monitoring, backup retention, restore drills, and an operational runbook are required (docs/SERVER-OPERATIONS.md). Phase prompts affected by this change are superseded by docs/PHASE-SEQUENCE.md. Open items: Linux distro + install approval (O-12); secondary backup destination, DB backup retention, restore-drill cadence (O-13); SQLCipher key management for both stores (O-09); build verifications (O-10 client, O-11 server). No machine configuration, network exposure, credential creation, or deployment is authorized by this plan section — each requires separate explicit owner approval. [Update 2026-12-28 15:00 — owner action D decisions (owner message), registered in docs/DECISIONS.md: D-021 SQLite pin corrected to ≥ 3.54.0 (rusqlite 0.41 / libsqlite3-sys 0.41.0 bundled-sqlcipher → SQLCipher 4.21.0 / SQLite 3.54.1; RUSTSEC-2026-0459/CVE-2026-119375; community sqlcipher-src provenance accepted); D-022 distro CONFIRMED Debian 13 trixie minimal (install approval still separate); D-023 server stack Rust + axum + rusqlite 0.41, TCP 8790 tailnet-only; D-024 secondary encrypted DB-backup copy on the Mac, DB retention daily keep 14 + weekly keep 8, monthly restore drill (O-13 resolved); D-025 two-key approach (server 0600 key file + LUKS, client Keychain; details before DB implementation); D-026 LUKS full-disk encryption at install; D-027 remaining Phase 1 proposals approved + Phase 2 started. Install and all machine/network/credential actions remain separately gated.] [Update 2026-12-28 17:28 — D-028 (owner approved): rusqlite version CORRECTED 0.41 → 0.44.0 for client (D-021) and server (D-023). Phase 2 O-10 build verification empirically proved rusqlite 0.41.1 bundles SQLite 3.53.4 (below the ≥3.54.0 pin) via libsqlite3-sys 0.39.1 → sqlcipher-src 419.0.6; the approved libsqlite3-sys 0.41.0 / sqlcipher-src =421.0.0 / SQLCipher 4.21.0 / SQLite 3.54.1 chain requires rusqlite 0.44.0. Verified on macOS 13.7.8 Intel CLT: runtime sqlite_version()=3.54.1, cipher_version="4.21.0 community", CommonCrypto/SecurityFramework backend (no Homebrew/OpenSSL), FTS5 + SQLCipher encrypt/wrong-key rejection pass; cargo test 8/8, vitest 10/10, tsc+vite build ok, tauri dev launched without error. The ≥3.54.0 security floor and community provenance are unchanged; only the rusqlite crate version label is corrected. O-10 client VERIFIED; O-11 Linux server build still open at S2. Phase 2 scaffold complete; acceptance gate pending owner.]
 
 References
 
