@@ -17,8 +17,8 @@ pub fn app_info() -> AppResult<AppInfo> {
     Ok(AppInfo {
         name: "NgWorkbench".into(),
         version: env!("CARGO_PKG_VERSION").into(),
-        protocol_version: 1,
-        schema_version: 0,
+        protocol_version: crate::core::sync::PROTOCOL_VERSION,
+        schema_version: crate::core::persistence::LATEST_SCHEMA_VERSION,
     })
 }
 

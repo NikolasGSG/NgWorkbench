@@ -42,7 +42,7 @@ Service account: dedicated non-root user, least privilege; owns only the DB, bac
 
 ## 4. Backup and restore
 
-- DB backups: SQLite online-backup API on the host → dated encrypted (SQLCipher) copies; validate via integrity check; restore only with explicit owner confirmation + pre-restore safety copy; never silent replacement.
+- DB backups: SQLite online-backup API on the host → dated encrypted (SQLCipher) copies; validate via integrity check; restore only with explicit owner confirmation + pre-restore safety copy; never silent replacement. **[CORRECTION flagged Phase 3, 2026-12-29: the online-backup API refuses SQLCipher-encrypted DBs (bypasses the codec). Use a SQLCipher-compatible method — VACUUM INTO / sqlcipher_export / WAL-checkpoint + encrypted file copy (client safety copies already use checkpoint+copy, verified). Server backup mechanism finalized at S4.]**
 - File backups: client pushes changed authored files via authenticated API when reachable; dated copies on host; retention daily keep 14 + weekly keep 8 [C: D-018]. Restore host→client only with explicit confirmation.
 - CONFIRMED [D-024, O-13 resolved]: secondary encrypted DB-backup copy on the client Mac; DB backup retention daily keep 14 + weekly keep 8; monthly restore drill.
 - Single-machine risk: authoritative DB and its primary backups live on the SAME laptop. Mitigated by the secondary encrypted copy on the Mac [D-024]; residual risk if both machines are lost simultaneously (reported; owner-aware).

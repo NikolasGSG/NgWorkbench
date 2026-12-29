@@ -24,3 +24,58 @@ pub fn open_encrypted(path: &Path, key: &[u8]) -> AppResult<Connection> {
 fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
+
+/// Latest client cache schema version (number of applied migrations).
+pub const LATEST_SCHEMA_VERSION: u32 = 2;
+
+const MIGRATIONS: &[&str] = &[
+    include_str!("../../migrations/0001_initial.sql"),
+    include_str!("../../migrations/0002_settings_window.sql"),
+];
+
+/// Current schema version stored in the database header.
+pub fn user_version(conn: &Connection) -> AppResult<u32> {
+    let v: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    Ok(v as u32)
+}
+
+/// Open the encrypted client cache and bring it to the latest schema version.
+/// Forward-only migrations; an automatic safety copy is made before upgrading
+/// an existing store (D-007 / D-017 / D-030). A fresh store needs no copy.
+pub fn open_cache(path: &Path, key: &[u8]) -> AppResult<Connection> {
+    let conn = open_encrypted(path, key)?;
+    conn.execute_batch("PRAGMA journal_mode=WAL;")?;
+    let current = user_version(&conn)?;
+    if current < LATEST_SCHEMA_VERSION {
+        if current > 0 {
+            safety_copy(&conn, path)?;
+        }
+        apply_migrations(&conn, current)?;
+    }
+    Ok(conn)
+}
+
+fn safety_copy(conn: &Connection, path: &Path) -> AppResult<()> {
+    // SQLCipher forbids the SQLite online-backup API (it bypasses the page
+    // codec). Checkpoint the WAL into the main file, then byte-copy the
+    // encrypted file — a valid snapshot openable with the same key.
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+    let stamp = crate::core::domain::now_ms();
+    let backup = path.with_extension(format!("safety-{stamp}.db"));
+    std::fs::copy(path, &backup)?;
+    Ok(())
+}
+
+fn apply_migrations(conn: &Connection, current: u32) -> AppResult<()> {
+    for (idx, sql) in MIGRATIONS.iter().enumerate() {
+        let version = (idx + 1) as u32;
+        if version <= current {
+            continue;
+        }
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", version)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
