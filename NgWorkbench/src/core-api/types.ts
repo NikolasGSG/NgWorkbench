@@ -81,3 +81,77 @@ export interface PushReport {
   synced: number;
   conflicts: number;
 }
+
+export interface SyncStatus {
+  pending: number;
+  conflicts: number;
+  reachable: boolean;
+}
+
+export interface ConflictRecord {
+  id: string;
+  op_id: string;
+  entity_id: string;
+  entity_type: string;
+  local_payload: unknown;
+  remote_payload: unknown;
+  base_revision: number;
+  remote_revision: number;
+  created_at: number;
+}
+
+export interface FileRef {
+  id: string;
+  project_id: string;
+  relative_path: string;
+  name: string;
+  size_bytes: number | null;
+  mtime: number | null;
+  content_hash: string | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface RescanReport {
+  added: string[];
+  changed: string[];
+  missing: string[];
+  unchanged: number;
+}
+
+export interface SearchHit {
+  entity_type: string;
+  entity_id: string;
+  title: string;
+  snippet: string;
+  rank: number;
+}
+
+export interface PortInfo {
+  id: string;
+  display_name: string;
+  status: string;
+  permission_scope: string;
+  capabilities: string[];
+  last_error: string | null;
+}
+
+export interface BackupInfo {
+  schema_version: number;
+  integrity_ok: boolean;
+  project_count: number;
+  task_count: number;
+  note_count: number;
+}
+
+export interface FileBackupQueueItem {
+  id: string;
+  project_id: string;
+  relative_path: string;
+  size_bytes: number;
+  mtime: number;
+  state: string;
+  queued_at: number;
+}

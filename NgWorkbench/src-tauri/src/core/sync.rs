@@ -235,6 +235,56 @@ pub fn conflict_count(conn: &Connection) -> AppResult<i64> {
     )?)
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ConflictRecord {
+    pub id: String,
+    pub op_id: String,
+    pub entity_id: String,
+    pub entity_type: String,
+    pub local_payload: Value,
+    pub remote_payload: Value,
+    pub base_revision: i64,
+    pub remote_revision: i64,
+    pub created_at: i64,
+}
+
+/// Unresolved conflict-journal rows, oldest first, for owner review.
+pub fn list_conflicts(conn: &Connection) -> AppResult<Vec<ConflictRecord>> {
+    let mut stmt = conn.prepare(
+        "SELECT id,op_id,entity_id,entity_type,local_payload,remote_payload,base_revision,remote_revision,created_at
+         FROM conflict_journal WHERE resolved_at IS NULL ORDER BY created_at, id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, String>(3)?,
+            r.get::<_, String>(4)?,
+            r.get::<_, String>(5)?,
+            r.get::<_, i64>(6)?,
+            r.get::<_, i64>(7)?,
+            r.get::<_, i64>(8)?,
+        ))
+    })?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, op_id, entity_id, entity_type, local, remote, base, remote_rev, created) = row?;
+        out.push(ConflictRecord {
+            id,
+            op_id,
+            entity_id,
+            entity_type,
+            local_payload: serde_json::from_str(&local)?,
+            remote_payload: serde_json::from_str(&remote)?,
+            base_revision: base,
+            remote_revision: remote_rev,
+            created_at: created,
+        });
+    }
+    Ok(out)
+}
+
 // ---------- Pull cursor ----------
 
 pub fn get_cursor(conn: &Connection) -> AppResult<String> {

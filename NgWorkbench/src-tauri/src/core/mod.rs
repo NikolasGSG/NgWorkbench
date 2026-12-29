@@ -12,17 +12,19 @@ pub mod domain;
 pub mod graph;
 /// Entity SQL repositories + outbox-enqueue-in-transaction (Phase 3).
 pub mod repositories;
-/// File-backed Markdown notes and project-folder IO (Phase 3).
-pub mod files {}
-/// FTS5 search indexing and queries (Phase 3).
-pub mod search {}
+/// Project-folder filesystem service: scan/rescan/relocate/import/Trash (Phase 5, D-034).
+pub mod files;
+/// FTS5 search index and queries (Phase 5, D-034/O-08).
+pub mod search;
 /// Key/value settings store (Phase 3).
 pub mod settings {}
 /// Typed event broadcast to the frontend (Phase 3).
 pub mod events {}
-/// External integration ports (Phase 5).
-pub mod integrations {}
-/// DB backup retention and restore drills (Phase 4, D-024).
-pub mod backup {}
+/// External integration port registry — interfaces only, no implementations (Phase 5).
+pub mod integrations;
+/// Client cache export/validate/restore and restore guard (Phase 5).
+pub mod backup;
 /// Offline cache, outbox, and conflict journal (Phase 3, D-018).
 pub mod sync;
+/// Per-window session persistence and cross-window lookup (Phase 4, D-032).
+pub mod workspace;

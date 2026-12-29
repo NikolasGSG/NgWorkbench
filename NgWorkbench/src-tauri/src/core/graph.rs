@@ -97,3 +97,21 @@ fn target_exists(conn: &Connection, target_type: &str, target_id: &str) -> AppRe
     )?;
     Ok(n > 0)
 }
+
+/// Create a link and enqueue its sync op in the same transaction (D-018).
+pub fn create_link(conn: &Connection, link: &ArtifactLink) -> AppResult<()> {
+    link.validate()?;
+    let tx = conn.unchecked_transaction()?;
+    insert_link(&tx, link)?;
+    crate::core::sync::enqueue(
+        &tx,
+        &crate::core::sync::Op::new(
+            &link.id,
+            "artifact_link",
+            link.revision,
+            serde_json::to_value(link)?,
+        ),
+    )?;
+    tx.commit()?;
+    Ok(())
+}

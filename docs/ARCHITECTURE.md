@@ -1,6 +1,6 @@
 # NgWorkbench — Core Workspace Architecture
 
-Phase 1 artifact · 2026-12-28 · Status: APPROVED — D-014…D-016 + D-027 (all proposals); CR-001 D-017…D-020 + ADR-001; action D decisions D-021…D-027 added 2026-12-28 15:00. Phase 2 ACCEPTED (D-029, 2026-12-28 19:15); Phase 3 client contracts implemented + verified (D-030 approvals; 2026-12-29 15:21), acceptance gate pending owner.
+Phase 1 artifact · 2026-12-28 · Status: APPROVED — D-014…D-016 + D-027 (all proposals); CR-001 D-017…D-020 + ADR-001; action D decisions D-021…D-027 added 2026-12-28 15:00. Phase 2 ACCEPTED (D-029, 2026-12-28 19:15); Phase 3 ACCEPTED (D-031); Phase 4 ACCEPTED (D-033); Phase 5 ACCEPTED (D-035); Phase 6 verification complete 2026-12-29 17:25 — client milestone acceptance gate pending owner.
 Scope: shared workspace platform only (master-instruction phases 0–6). No specialist studio features are designed or built here.
 
 Legend: **[C]** = confirmed decision (see DECISIONS.md D-xxx). **[P-xx]** = proposal reference. **[O-xx]** = open item deferred to a later phase. As of 2026-12-28 15:00 (D-027), P-02/P-04/P-06/P-07/P-09/P-11/P-12 are APPROVED — inline [P-xx] markers for these refer to approved decisions (see DECISIONS.md). P-01/P-03/P-05 approved earlier (D-014…D-016); P-08/P-10 superseded.
@@ -151,7 +151,8 @@ Requirement confirmed [C: D-005]; model approved as proposed [C: D-014]. Restora
 - Window session (active project, open tabs, layout) persisted per window and restored on launch. Restoration rules and limits finalized in Phase 4 [O-02].
 - Opening an artifact: default = tab in the current window; explicit "Open in new window" action; opening an already-open item focuses its existing tab/window. [C: D-014]
 - Standard macOS Window menu; new-window command. Shortcut map proposed in Phase 4 [O-02].
-- Closing the last window quits the app (standard macOS behaviour may be revisited in Phase 4). [C: D-014]
+- Closing the last window quits the app. [C: D-014, confirmed D-032]
+- **O-02 details [C: D-032, 2026-12-29]:** tabs are per-window ordered artifact tabs (project/task/note), separate from studio sidebar selection; re-opening focuses the existing tab; closing activates the right neighbour, else left, else none. Shortcuts: Cmd+K command entry, Cmd+1–6 studios, Cmd+W close active tab, Cmd+\ inspector, Cmd+Shift+N new window (non-palette shortcuts yield to text fields). Session restoration is logical (active project/studio, ordered tabs + active tab, inspector state from `window_session`), all windows, with deleted-target dropping and corrupt-state fallback; window geometry is not restored in Phase 4. Default open focuses the existing tab/window across windows; explicit "Open in New Window" (session seeded in the DB before the window is created) is the only duplicate path.
 
 ## 6. Data flows
 
@@ -187,7 +188,7 @@ Requirement confirmed [C: D-005]; model approved as proposed [C: D-014]. Restora
 - Each project has one user-chosen root folder (absolute path stored once). All `file_ref` paths are relative POSIX paths under that root. [C: D-011]
 - **Relocation:** moving a project folder requires updating only the root-path setting. The service then validates the new root, rescans, and reports missing/changed files; references and data are not rewritten. [C: D-011]
 - App-managed file operations are confined to registered project roots and user-selected import/export destinations; paths are canonicalized and checked against the root (no traversal outside it).
-- Watcher boundary: per-root subscription, debounced events (created/modified/removed/renamed). Handling rules for moved/renamed/missing/duplicate files are owner-approved before implementation (Phase 4/5) [O-03].
+- Watcher boundary: per-root subscription, debounced events (created/modified/removed/renamed) — **[SUPERSEDED for Phase 5 by D-034: on-demand rescan/reconcile is the watcher boundary this phase (deterministic scan reporting added/changed/missing; missing refs kept and reported, rename = missing+new, duplicates report-only; no background thread or watcher dependency). A live debounced watcher may replace it in a later approved phase.]** Handling rules owner-approved [C: D-034, O-03 resolved].
 - Import: every imported file gets an explicit destination choice; collision rules approved before implementation [O-03].
 - Deletion: app records soft-deleted; physical files moved to the macOS Trash. Never permanent erase. [C: D-011]
 
@@ -262,7 +263,7 @@ Shared core owns: projects/categories/templates, phases/milestones/tasks, artifa
 | 5 | Filesystem service (roots, relocation, watcher, Trash), search implementation, integration port registry + status UI, backup/recovery boundary implementation |
 | 6 | Verification vs acceptance gates, requirements→component→test matrix, studio handoff guide, hardening review |
 
-CR-001 supersession: the master-instruction phase prompts assuming a local authoritative SQLite (Phases 3/5/6) are superseded by **docs/PHASE-SEQUENCE.md**, which adds the server workstream (S1–S5) and keeps every owner approval gate. Phase 1 proposals all approved (D-027). Phase 2 ACCEPTED by owner (2026-12-28 19:15, D-029; scaffold + O-10 client verification, D-028). **Phase 3 client data contracts + migrations + graph + outbox + sync IMPLEMENTED + verified (2026-12-29 15:21, D-030 approvals): cargo test 46/46 (+1 ignored live-Keychain), vitest 16/16, build ok, tauri dev clean; Phase 3 acceptance gate PENDING owner.** Server schema deferred to S2/S3.
+CR-001 supersession: the master-instruction phase prompts assuming a local authoritative SQLite (Phases 3/5/6) are superseded by **docs/PHASE-SEQUENCE.md**, which adds the server workstream (S1–S5) and keeps every owner approval gate. Phase 1 proposals all approved (D-027). Phase 2 ACCEPTED by owner (2026-12-28 19:15, D-029; scaffold + O-10 client verification, D-028). **Phase 3 client data contracts + migrations + graph + outbox + sync IMPLEMENTED + verified (2026-12-29 15:21, D-030 approvals): cargo test 46/46 (+1 ignored live-Keychain), vitest 16/16, build ok, tauri dev clean; Phase 3 ACCEPTED by owner (D-031, 2026-12-29).** Phase 4 (navigation/context/tabs/inspector + sync-state UI + runtime DB/command wiring) IMPLEMENTED + verified 2026-12-29 17:13 per D-032 (cargo 53/53+1 ignored, vitest 38/38, build ok, dev clean); acceptance gate PENDING owner. Phase 5 (filesystem service + FTS5 search + integration port registry/status UI + file-backup queue + client backup boundary) IMPLEMENTED + verified 2026-12-29 17:22 per D-034 (cargo 65/65+1 ignored, vitest 38/38, build ok, dev clean); acceptance gate PENDING owner. Phase 6 VERIFIED 2026-12-29 17:25 (gate tests 5/5, audits clean, `docs/STUDIO-HANDOFF.md` delivered; cargo 70/70+1 ignored, vitest 38/38, build + dev clean) — client milestone Phases 0–6 complete pending owner acceptance. Server schema/service deferred to S1–S5.
 
 ## 17. Proposal and open-question register
 

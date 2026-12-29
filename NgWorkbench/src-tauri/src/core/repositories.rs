@@ -5,7 +5,7 @@
 use rusqlite::{params, Connection, Row};
 use serde_json::Value;
 
-use crate::core::domain::{now_ms, Note, Project, Task};
+use crate::core::domain::{now_ms, FileRef, Note, Project, Task};
 use crate::core::sync::{self, Op};
 use crate::error::{AppError, AppResult, ErrorKind};
 
@@ -234,6 +234,201 @@ pub fn get_note(conn: &Connection, id: &str) -> AppResult<Option<Note>> {
     }
 }
 
+pub fn list_notes(conn: &Connection, project_id: &str) -> AppResult<Vec<Note>> {
+    let mut stmt = conn.prepare(
+        "SELECT * FROM note WHERE project_id=?1 AND deleted_at IS NULL ORDER BY created_at, id",
+    )?;
+    let rows = stmt.query_map([project_id], map_note)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+/// Next gap-ordered position for project/task lists (D-030: steps of 1024).
+pub fn next_position(conn: &Connection, entity_type: &str) -> AppResult<i64> {
+    let table = match entity_type {
+        "project" => "project",
+        "task" => "task",
+        _ => {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                format!("no position ordering for entity type: {entity_type}"),
+            ))
+        }
+    };
+    let max: Option<i64> = conn.query_row(
+        &format!("SELECT MAX(position) FROM {table}"),
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(match max {
+        Some(m) => m + 1024,
+        None => 0,
+    })
+}
+
+// ---------- Project relocation + deleted-project restore (Phase 5, D-034) ----------
+
+pub fn update_project_root(conn: &Connection, id: &str, new_root: &str) -> AppResult<Project> {
+    let before = get_project(conn, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "project not found"))?;
+    let mut changed = before.clone();
+    changed.root_path = new_root.to_string();
+    changed.validate()?;
+    let now = now_ms();
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "UPDATE project SET root_path=?1, updated_at=?2, revision=revision+1 WHERE id=?3",
+        params![new_root, now, id],
+    )?;
+    let after = get_project(&tx, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "project not found"))?;
+    sync::enqueue(&tx, &Op::new(id, "project", before.revision, serde_json::to_value(&after)?))?;
+    tx.commit()?;
+    Ok(after)
+}
+
+pub fn list_deleted_projects(conn: &Connection) -> AppResult<Vec<Project>> {
+    let mut stmt = conn.prepare(
+        "SELECT * FROM project WHERE deleted_at IS NOT NULL ORDER BY updated_at DESC, id",
+    )?;
+    let rows = stmt.query_map([], map_project)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn restore_project(conn: &Connection, id: &str) -> AppResult<()> {
+    let before = get_project(conn, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "project not found"))?;
+    if before.deleted_at.is_none() {
+        return Err(AppError::new(
+            ErrorKind::Validation,
+            "project is not deleted",
+        ));
+    }
+    let now = now_ms();
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "UPDATE project SET deleted_at=NULL, updated_at=?1, revision=revision+1 WHERE id=?2",
+        params![now, id],
+    )?;
+    let after = get_project(&tx, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "project not found"))?;
+    sync::enqueue(&tx, &Op::new(id, "project", before.revision, serde_json::to_value(&after)?))?;
+    tx.commit()?;
+    Ok(())
+}
+
+// ---------- File references (Phase 5) ----------
+
+fn map_file_ref(row: &Row<'_>) -> rusqlite::Result<FileRef> {
+    Ok(FileRef {
+        id: row.get("id")?,
+        project_id: row.get("project_id")?,
+        relative_path: row.get("relative_path")?,
+        name: row.get("name")?,
+        size_bytes: row.get("size_bytes")?,
+        mtime: row.get("mtime")?,
+        content_hash: row.get("content_hash")?,
+        created_at: row.get("created_at")?,
+        updated_at: row.get("updated_at")?,
+        deleted_at: row.get("deleted_at")?,
+        revision: row.get("revision")?,
+    })
+}
+
+const FILE_REF_COLS: &str =
+    "id,project_id,relative_path,name,size_bytes,mtime,content_hash,created_at,updated_at,deleted_at,revision";
+
+pub fn create_file_ref(conn: &Connection, f: &FileRef) -> AppResult<()> {
+    f.validate()?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        &format!("INSERT INTO file_ref({FILE_REF_COLS}) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"),
+        params![
+            f.id, f.project_id, f.relative_path, f.name, f.size_bytes, f.mtime,
+            f.content_hash, f.created_at, f.updated_at, f.deleted_at, f.revision
+        ],
+    )?;
+    sync::enqueue(&tx, &Op::new(&f.id, "file_ref", f.revision, serde_json::to_value(f)?))?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn upsert_file_ref(conn: &Connection, f: &FileRef) -> AppResult<()> {
+    conn.execute(
+        &format!("INSERT OR REPLACE INTO file_ref({FILE_REF_COLS}) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"),
+        params![
+            f.id, f.project_id, f.relative_path, f.name, f.size_bytes, f.mtime,
+            f.content_hash, f.created_at, f.updated_at, f.deleted_at, f.revision
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn get_file_ref(conn: &Connection, id: &str) -> AppResult<Option<FileRef>> {
+    let mut stmt = conn.prepare("SELECT * FROM file_ref WHERE id=?1")?;
+    let mut rows = stmt.query_map([id], map_file_ref)?;
+    match rows.next() {
+        Some(r) => Ok(Some(r?)),
+        None => Ok(None),
+    }
+}
+
+pub fn list_file_refs(conn: &Connection, project_id: &str) -> AppResult<Vec<FileRef>> {
+    let mut stmt = conn.prepare(
+        "SELECT * FROM file_ref WHERE project_id=?1 AND deleted_at IS NULL ORDER BY relative_path",
+    )?;
+    let rows = stmt.query_map([project_id], map_file_ref)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn touch_file_ref(
+    conn: &Connection,
+    id: &str,
+    size_bytes: i64,
+    mtime: i64,
+) -> AppResult<()> {
+    let before = get_file_ref(conn, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "file_ref not found"))?;
+    let now = now_ms();
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "UPDATE file_ref SET size_bytes=?1, mtime=?2, updated_at=?3, revision=revision+1 WHERE id=?4",
+        params![size_bytes, mtime, now, id],
+    )?;
+    let after = get_file_ref(&tx, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "file_ref not found"))?;
+    sync::enqueue(&tx, &Op::new(id, "file_ref", before.revision, serde_json::to_value(&after)?))?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn soft_delete_file_ref(conn: &Connection, id: &str) -> AppResult<()> {
+    let before = get_file_ref(conn, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "file_ref not found"))?;
+    let now = now_ms();
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "UPDATE file_ref SET deleted_at=?1, updated_at=?1, revision=revision+1 WHERE id=?2",
+        params![now, id],
+    )?;
+    let after = get_file_ref(&tx, id)?
+        .ok_or_else(|| AppError::new(ErrorKind::NotFound, "file_ref not found"))?;
+    sync::enqueue(&tx, &Op::new(id, "file_ref", before.revision, serde_json::to_value(&after)?))?;
+    tx.commit()?;
+    Ok(())
+}
+
 // ---------- Sync helpers used by the sync engine ----------
 
 pub fn set_revision(conn: &Connection, entity_type: &str, id: &str, revision: i64) -> AppResult<()> {
@@ -263,6 +458,11 @@ pub fn apply_remote(conn: &Connection, entity_type: &str, payload: &Value, revis
             let mut n: Note = serde_json::from_value(payload.clone())?;
             n.revision = revision;
             upsert_note(conn, &n)?;
+        }
+        "file_ref" => {
+            let mut f: FileRef = serde_json::from_value(payload.clone())?;
+            f.revision = revision;
+            upsert_file_ref(conn, &f)?;
         }
         _ => {}
     }

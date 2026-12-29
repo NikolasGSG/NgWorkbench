@@ -289,3 +289,54 @@ impl ArtifactLink {
         require_non_empty("relation", &self.relation)
     }
 }
+
+/// A registered project file (Phase 5): metadata + relative path only. The
+/// file bytes stay in the user-owned project folder (D-011); `content_hash`
+/// is NULL in Phase 5 — change detection is size+mtime (D-034).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FileRef {
+    pub id: String,
+    pub project_id: String,
+    pub relative_path: String,
+    pub name: String,
+    pub size_bytes: Option<i64>,
+    pub mtime: Option<i64>,
+    pub content_hash: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl FileRef {
+    pub fn new(
+        project_id: &str,
+        relative_path: &str,
+        name: &str,
+        size_bytes: Option<i64>,
+        mtime: Option<i64>,
+    ) -> AppResult<Self> {
+        require_non_empty("file_ref project_id", project_id)?;
+        require_non_empty("file_ref name", name)?;
+        validate_relative_path(relative_path)?;
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            project_id: project_id.to_string(),
+            relative_path: relative_path.to_string(),
+            name: name.trim().to_string(),
+            size_bytes,
+            mtime,
+            content_hash: None,
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("file_ref project_id", &self.project_id)?;
+        require_non_empty("file_ref name", &self.name)?;
+        validate_relative_path(&self.relative_path)
+    }
+}
