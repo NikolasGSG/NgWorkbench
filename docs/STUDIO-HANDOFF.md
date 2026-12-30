@@ -60,7 +60,7 @@ Server-side review (tailnet bind, firewall, token auth, LUKS) is S5 work and is 
 
 - **Visual QA pending owner:** navigation, tabs, palette, files section, backup controls launched clean but were not visually inspected headlessly in Phases 4–6.
 - **Live Keychain** round-trip remains the single `#[ignore]`d test (needs user interaction); runtime init was exercised in dev smokes (cache created/migrated).
-- **Server workstream S1–S5** all remain: Debian 13 install approval (D-022, gated), O-11 Linux SQLCipher build verification, S3 sync + conflict-resolution semantics (owner decision needed), S4 server backups (online-backup API is invalid for SQLCipher — use VACUUM INTO/export/checkpoint-copy) + file-backup push/retention, S5 firewall/token-rotation/hardening.
+- **Server workstream S1–S5 CANCELLED by D-038 (2026-12-29)** — the app relocalizes to fully local on this Mac (see docs/RELOCALIZATION-PLAN.md; code reshaping pending approval). Conflict-resolution semantics and server backup method are moot under the local model.
 - **Performance targets (AR-23)** were never set by the owner; no measurements-vs-targets claim is made. O-10's hardware perf baseline is still open.
 - **CSP hardening** before distribution (§3) and the **app-data path naming** flag (`~/Library/Application Support/com.ngworkbench.app/` via bundle id vs D-008's literal `NgWorkbench/` wording) await owner awareness/decisions.
 - **Design tokens/icon** remain provisional placeholders pending the final field-station spec bundling (fonts Bitter/IBM Plex are named stacks with system fallbacks today).

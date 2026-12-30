@@ -4,17 +4,15 @@
 
 use std::path::{Path, PathBuf};
 
-use ngworkbench_lib::core::backup::{ensure_restore_allowed, export_cache, validate_backup};
+use ngworkbench_lib::core::backup::{export_cache, validate_backup};
 use ngworkbench_lib::core::domain::{FileRef, Note, Project, Task};
 use ngworkbench_lib::core::files::{
-    import_file, list_file_backup_queue, queue_changed_files, relocate_project, rescan_project,
-    scan_project, trash_file_to,
+    import_file, relocate_project, rescan_project, scan_project, trash_file_to,
 };
 use ngworkbench_lib::core::integrations::list_ports;
-use ngworkbench_lib::core::persistence::{open_cache, user_version, LATEST_SCHEMA_VERSION};
+use ngworkbench_lib::core::persistence::{open_cache, LATEST_SCHEMA_VERSION};
 use ngworkbench_lib::core::repositories;
 use ngworkbench_lib::core::search;
-use ngworkbench_lib::core::sync;
 
 const KEY: [u8; 32] = [5u8; 32];
 
@@ -43,22 +41,6 @@ fn project(conn: &rusqlite::Connection, root: &Path) -> Project {
     let p = Project::new("Demo", root.to_str().unwrap()).unwrap();
     repositories::create_project(conn, &p).unwrap();
     p
-}
-
-#[test]
-fn schema_v3_has_search_and_backup_queue_tables() {
-    let p = tmpdb("v3");
-    let conn = open_cache(&p, &KEY).unwrap();
-    assert_eq!(LATEST_SCHEMA_VERSION, 3);
-    assert_eq!(user_version(&conn).unwrap(), 3);
-    let n: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('search_index','file_backup_queue')",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(n, 2);
 }
 
 #[test]
@@ -183,28 +165,6 @@ fn trash_moves_file_out_and_soft_deletes_ref_with_collision_suffix() {
 }
 
 #[test]
-fn queue_changed_files_detects_size_changes_once() {
-    let dir = tmpdir("queue");
-    let root = dir.join("root");
-    write(&root.join("a.txt"), "one");
-    let p = tmpdb("queue");
-    let conn = open_cache(&p, &KEY).unwrap();
-    let proj = project(&conn, &root);
-    rescan_project(&conn, &proj).unwrap();
-    // Nothing has been queued for backup yet, so the first pass queues it.
-    assert_eq!(queue_changed_files(&conn, &proj).unwrap(), 1);
-    assert_eq!(queue_changed_files(&conn, &proj).unwrap(), 0);
-
-    write(&root.join("a.txt"), "one-but-longer");
-    assert_eq!(queue_changed_files(&conn, &proj).unwrap(), 1);
-    let queued = list_file_backup_queue(&conn, &proj.id).unwrap();
-    assert_eq!(queued.len(), 1);
-    assert_eq!(queued[0].relative_path, "a.txt");
-    assert_eq!(queued[0].state, "pending");
-    assert_eq!(queue_changed_files(&conn, &proj).unwrap(), 0);
-}
-
-#[test]
 fn search_covers_metadata_with_bm25_and_sanitised_query() {
     let dir = tmpdir("search");
     let root = dir.join("root");
@@ -265,20 +225,6 @@ fn backup_export_validate_and_overwrite_refusal() {
     assert!(info.integrity_ok);
     assert_eq!(info.project_count, 1);
     assert!(validate_backup(&dest, &[9u8; 32]).is_err());
-}
-
-#[test]
-fn restore_guard_blocks_while_outbox_pending() {
-    let dir = tmpdir("guard");
-    let root = dir.join("root");
-    let p = tmpdb("guard");
-    let conn = open_cache(&p, &KEY).unwrap();
-    let _proj = project(&conn, &root);
-    assert!(ensure_restore_allowed(&conn).is_err());
-    for op in sync::pending_ops(&conn).unwrap() {
-        sync::mark_synced(&conn, &op.op_id).unwrap();
-    }
-    ensure_restore_allowed(&conn).unwrap();
 }
 
 #[test]

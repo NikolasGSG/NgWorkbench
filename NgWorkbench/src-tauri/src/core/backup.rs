@@ -1,12 +1,10 @@
-//! Client cache backup boundary (Phase 5): manual encrypted export,
-//! validation, and the guarded-restore precondition. Export uses the
-//! SQLCipher-safe method verified in Phase 3 — WAL checkpoint into the
-//! main file, then a byte copy of the encrypted file (the SQLite
-//! online-backup API refuses encrypted databases). Server-side DB backups
-//! at S4 must use an equivalent SQLCipher-compatible method. Restore
-//! itself is owned by the command-layer DbState (it must swap the live
-//! connection); this module owns the safety rule: never restore over a
-//! non-empty outbox, whose unsynced ops would be lost.
+//! Local DB backup boundary (Phase 5; relocalized by D-038): manual
+//! encrypted export and validation. Export uses the SQLCipher-safe method
+//! verified in Phase 3 — WAL checkpoint into the main file, then a byte
+//! copy of the encrypted file (the SQLite online-backup API refuses
+//! encrypted databases). Restore itself is owned by the command-layer
+//! DbState (it must swap the live connection) behind the UI's two-step
+//! confirm; there is no pending-outbox guard in the local model.
 
 use std::path::Path;
 
@@ -14,7 +12,6 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::core::persistence::{open_encrypted, user_version};
-use crate::core::sync;
 use crate::error::{AppError, AppResult, ErrorKind};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -77,14 +74,4 @@ pub fn validate_backup(path: &Path, key: &[u8; 32]) -> AppResult<BackupInfo> {
     })
 }
 
-/// Restore precondition: the durable outbox must be empty, otherwise
-/// unsynced local writes would be destroyed by replacing the cache.
-pub fn ensure_restore_allowed(conn: &Connection) -> AppResult<()> {
-    if sync::pending_count(conn)? > 0 {
-        return Err(AppError::new(
-            ErrorKind::Conflict,
-            "cannot restore cache while the outbox has pending operations",
-        ));
-    }
-    Ok(())
-}
+

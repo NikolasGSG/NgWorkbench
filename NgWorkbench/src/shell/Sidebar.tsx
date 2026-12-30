@@ -5,10 +5,9 @@ import { onEvent, WORKSPACE_CHANGED_EVENT } from '../core-api/events';
 import type { AppInfo, BackupInfo, PortInfo, Project, SearchHit } from '../core-api/types';
 import { studios } from '../studios/manifest';
 import { useWorkspace } from '../workspace/context';
-import { SyncIndicator } from './SyncIndicator';
 
 /// Studio navigation, project switcher, global search, integration-port
-/// status, and the local backup boundary (Phases 4–5, D-018/D-032/D-034).
+/// status, and the local backup boundary (Phases 4–5, D-032/D-034).
 export function Sidebar() {
   const {
     activeStudio,
@@ -136,7 +135,7 @@ export function Sidebar() {
             {listError}
           </p>
         ) : null}
-        {dbError !== null ? (
+        {dbError !== null && dbError !== listError ? (
           <p role="alert" className="error-text">
             {dbError}
           </p>
@@ -298,7 +297,6 @@ export function Sidebar() {
         {backupMessage !== null ? <p className="sidebar__hint">{backupMessage}</p> : null}
       </div>
 
-      <SyncIndicator />
       <div className="sidebar__footer">{version ? `v${version}` : ''}</div>
     </nav>
   );

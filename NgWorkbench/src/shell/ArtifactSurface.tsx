@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { command } from '../core-api/client';
 import { errorMessage } from '../core-api/errors';
 import { onEvent, WORKSPACE_CHANGED_EVENT } from '../core-api/events';
-import type { FileBackupQueueItem, FileRef, Note, Project, RescanReport, Task } from '../core-api/types';
+import type { FileRef, Note, Project, RescanReport, Task } from '../core-api/types';
 import { useWorkspace } from '../workspace/context';
 import type { TabRef } from '../workspace/state';
 
@@ -13,7 +13,6 @@ interface Loaded {
   tasks: Task[];
   notes: Note[];
   files: FileRef[];
-  backupQueue: FileBackupQueueItem[];
 }
 
 const EMPTY: Loaded = {
@@ -23,7 +22,6 @@ const EMPTY: Loaded = {
   tasks: [],
   notes: [],
   files: [],
-  backupQueue: [],
 };
 
 function reportSummary(report: RescanReport): string {
@@ -68,17 +66,14 @@ export function ArtifactSurface({ tab }: { tab: TabRef }) {
         if (tab.entity_type === 'project') {
           const project = await command<Project | null>('get_project', { id: tab.entity_id });
           if (project) registerTabTitle(tab, project.name);
-          const [tasks, notes, files, backupQueue] = project
+          const [tasks, notes, files] = project
             ? await Promise.all([
                 command<Task[]>('list_tasks', { projectId: tab.entity_id }),
                 command<Note[]>('list_notes', { projectId: tab.entity_id }),
                 command<FileRef[]>('list_files', { projectId: tab.entity_id }),
-                command<FileBackupQueueItem[]>('list_file_backup_queue', {
-                  projectId: tab.entity_id,
-                }),
               ])
-            : [[], [], [], []];
-          loaded = { ...EMPTY, project, tasks, notes, files, backupQueue };
+            : [[], [], []];
+          loaded = { ...EMPTY, project, tasks, notes, files };
         } else if (tab.entity_type === 'task') {
           const task = await command<Task | null>('get_task', { id: tab.entity_id });
           if (task) registerTabTitle(tab, task.title);
@@ -252,21 +247,6 @@ export function ArtifactSurface({ tab }: { tab: TabRef }) {
           >
             Rescan folder
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              command<number>('queue_file_backup', { projectId: p.id })
-                .then((n) => {
-                  setFileMessage(
-                    `${n} file(s) queued for host backup (push arrives with the host, S3).`,
-                  );
-                  reload();
-                })
-                .catch((err: unknown) => setFileMessage(errorMessage(err)));
-            }}
-          >
-            Queue changed files for backup
-          </button>
         </div>
         {report !== null ? (
           <>
@@ -307,12 +287,6 @@ export function ArtifactSurface({ tab }: { tab: TabRef }) {
             ))}
           </ul>
         )}
-        {data.backupQueue.length > 0 ? (
-          <p className="artifact__hint">
-            Backup queue:{' '}
-            {data.backupQueue.map((q) => `${q.relative_path} (${q.state})`).join(', ')}
-          </p>
-        ) : null}
         <form
           className="artifact__form"
           onSubmit={(e) => {

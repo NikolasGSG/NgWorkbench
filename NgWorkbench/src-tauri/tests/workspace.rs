@@ -7,7 +7,6 @@ use ngworkbench_lib::core::domain::{ArtifactLink, Note, Project, Task};
 use ngworkbench_lib::core::graph;
 use ngworkbench_lib::core::persistence::open_cache;
 use ngworkbench_lib::core::repositories;
-use ngworkbench_lib::core::sync;
 use ngworkbench_lib::core::workspace::{
     find_artifact_window, load_window_session, sanitize_window_state, save_window_session, TabRef,
     WindowState,
@@ -170,42 +169,18 @@ fn list_notes_and_next_position_gap() {
 }
 
 #[test]
-fn create_link_enqueues_outbox_op_in_same_transaction() {
+fn create_link_persists_locally() {
     let p = tmp("link");
     let conn = open_cache(&p, &KEY).unwrap();
     let project = Project::new("Demo", "/tmp/demo").unwrap();
     repositories::create_project(&conn, &project).unwrap();
     let task = Task::new(&project.id, "Write spec").unwrap();
     repositories::create_task(&conn, &task).unwrap();
-    let before = sync::pending_count(&conn).unwrap();
 
     let link = ArtifactLink::new(&task.id, "task", &project.id, "project", "belongs_to").unwrap();
     graph::create_link(&conn, &link).unwrap();
-    assert_eq!(sync::pending_count(&conn).unwrap(), before + 1);
     let back = graph::backlinks(&conn, &project.id, "project").unwrap();
     assert_eq!(back.len(), 1);
     assert_eq!(back[0].id, link.id);
-    cleanup(&p);
-}
-
-#[test]
-fn list_conflicts_returns_unresolved_journal_rows() {
-    let p = tmp("conflicts");
-    let conn = open_cache(&p, &KEY).unwrap();
-    assert!(sync::list_conflicts(&conn).unwrap().is_empty());
-    let op = sync::Op::new("t1", "task", 0, serde_json::json!({"title": "local"}));
-    sync::record_conflict(
-        &conn,
-        &op,
-        3,
-        &serde_json::json!({"title": "remote"}),
-    )
-    .unwrap();
-    let conflicts = sync::list_conflicts(&conn).unwrap();
-    assert_eq!(conflicts.len(), 1);
-    assert_eq!(conflicts[0].entity_id, "t1");
-    assert_eq!(conflicts[0].remote_revision, 3);
-    assert_eq!(conflicts[0].local_payload["title"], "local");
-    assert_eq!(conflicts[0].remote_payload["title"], "remote");
     cleanup(&p);
 }

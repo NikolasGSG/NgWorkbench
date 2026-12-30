@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { studios } from '../studios/manifest';
 import { useWorkspace } from '../workspace/context';
 import { CommandPalette } from './CommandPalette';
-import { ConflictReview } from './ConflictReview';
 import { Inspector } from './Inspector';
 import { resolveShortcut } from './shortcuts';
 import { Sidebar } from './Sidebar';
@@ -64,7 +63,6 @@ export function App() {
       <WorkArea />
       {ws.inspectorOpen && <Inspector />}
       {ws.paletteOpen && <CommandPalette />}
-      {ws.conflictsOpen && <ConflictReview />}
     </div>
   );
 }

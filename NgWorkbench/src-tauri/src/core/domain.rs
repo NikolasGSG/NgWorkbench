@@ -340,3 +340,267 @@ impl FileRef {
         validate_relative_path(&self.relative_path)
     }
 }
+
+/// A dated project milestone (D-011 / Stage A).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Milestone {
+    pub id: String,
+    pub project_id: String,
+    pub phase_id: Option<String>,
+    pub name: String,
+    pub due_date: Option<i64>,
+    pub position: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl Milestone {
+    pub fn new(project_id: &str, name: &str) -> AppResult<Self> {
+        require_non_empty("milestone project_id", project_id)?;
+        require_non_empty("milestone name", name)?;
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            project_id: project_id.to_string(),
+            phase_id: None,
+            name: name.trim().to_string(),
+            due_date: None,
+            position: 0,
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("milestone project_id", &self.project_id)?;
+        require_non_empty("milestone name", &self.name)?;
+        Ok(())
+    }
+}
+
+/// A project phase (stage) grouping milestones and tasks (D-011 / Stage A).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Phase {
+    pub id: String,
+    pub project_id: String,
+    pub name: String,
+    pub position: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl Phase {
+    pub fn new(project_id: &str, name: &str) -> AppResult<Self> {
+        require_non_empty("phase project_id", project_id)?;
+        require_non_empty("phase name", name)?;
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            project_id: project_id.to_string(),
+            name: name.trim().to_string(),
+            position: 0,
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("phase project_id", &self.project_id)?;
+        require_non_empty("phase name", &self.name)?;
+        Ok(())
+    }
+}
+
+/// A blocking task dependency (D-011 / Stage A): `depends_on_task_id` must be
+/// complete before `task_id` can proceed. `kind` describes the dependency
+/// rule (default `finish_to_start`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskDependency {
+    pub id: String,
+    pub task_id: String,
+    pub depends_on_task_id: String,
+    pub kind: String,
+    pub created_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl TaskDependency {
+    pub fn new(task_id: &str, depends_on_task_id: &str) -> AppResult<Self> {
+        require_non_empty("dependency task_id", task_id)?;
+        require_non_empty("dependency depends_on_task_id", depends_on_task_id)?;
+        if task_id == depends_on_task_id {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                "a task cannot depend on itself",
+            ));
+        }
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            task_id: task_id.to_string(),
+            depends_on_task_id: depends_on_task_id.to_string(),
+            kind: "finish_to_start".to_string(),
+            created_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("dependency task_id", &self.task_id)?;
+        require_non_empty("dependency depends_on_task_id", &self.depends_on_task_id)?;
+        if self.task_id == self.depends_on_task_id {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                "a task cannot depend on itself",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// A time entry recording time spent on a task/project (D-011 / Stage A).
+/// `start_ts` is when tracking began; `end_ts` is `None` while the timer runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TimeEntry {
+    pub id: String,
+    pub project_id: String,
+    pub task_id: Option<String>,
+    pub start_ts: i64,
+    pub end_ts: Option<i64>,
+    pub comment: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl TimeEntry {
+    pub fn start(project_id: &str, task_id: Option<String>, comment: &str) -> AppResult<Self> {
+        require_non_empty("time entry project_id", project_id)?;
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            project_id: project_id.to_string(),
+            task_id,
+            start_ts: now,
+            end_ts: None,
+            comment: comment.trim().to_string(),
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn stop(mut self) -> Self {
+        let now = now_ms();
+        self.end_ts = Some(now);
+        self.updated_at = now;
+        self.revision += 1;
+        self
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("time entry project_id", &self.project_id)?;
+        if let Some(end) = self.end_ts {
+            if end < self.start_ts {
+                return Err(AppError::new(
+                    ErrorKind::Validation,
+                    "end_ts must be >= start_ts",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A recorded decision for a project (D-011 / Stage A).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Decision {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub body: String,
+    pub decided_at: Option<i64>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl Decision {
+    pub fn new(project_id: &str, title: &str, body: &str) -> AppResult<Self> {
+        require_non_empty("decision project_id", project_id)?;
+        require_non_empty("decision title", title)?;
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            project_id: project_id.to_string(),
+            title: title.trim().to_string(),
+            body: body.trim().to_string(),
+            decided_at: Some(now),
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("decision project_id", &self.project_id)?;
+        require_non_empty("decision title", &self.title)?;
+        Ok(())
+    }
+}
+
+/// A custom saved task view with filter criteria (Stage A).
+/// `filter_json` stores JSON: {status?, priority?, phase_id?, sort_by?, sort_order?}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedView {
+    pub id: String,
+    pub project_id: String,
+    pub name: String,
+    pub filter_json: String,
+    pub position: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl SavedView {
+    pub fn new(project_id: &str, name: &str, filter_json: &str) -> AppResult<Self> {
+        require_non_empty("saved view project_id", project_id)?;
+        require_non_empty("saved view name", name)?;
+        require_non_empty("saved view filter_json", filter_json)?;
+        // Validate JSON is parseable
+        serde_json::from_str::<serde_json::Value>(filter_json).map_err(|e| {
+            AppError::new(ErrorKind::Validation, format!("invalid filter JSON: {e}"))
+        })?;
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            project_id: project_id.to_string(),
+            name: name.trim().to_string(),
+            filter_json: filter_json.to_string(),
+            position: 0,
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("saved view project_id", &self.project_id)?;
+        require_non_empty("saved view name", &self.name)?;
+        require_non_empty("saved view filter_json", &self.filter_json)?;
+        serde_json::from_str::<serde_json::Value>(&self.filter_json).map_err(|e| {
+            AppError::new(ErrorKind::Validation, format!("invalid filter JSON: {e}"))
+        })?;
+        Ok(())
+    }
+}

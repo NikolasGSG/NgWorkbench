@@ -1,6 +1,6 @@
 # NgWorkbench — Server Operations Runbook (Linux host)
 
-CR-001 artifact · 2026-12-28 · Status: PROPOSED SKELETON — no machine action has been taken. Every operational step below requires separate explicit owner approval with the exact intended changes shown first (CR-001 §6/§D). Plan approval ≠ operational authorization. No credentials, tokens, or private network details are recorded here or in source control.
+CR-001 artifact · 2026-12-28 · Status: **SUPERSEDED/RETIRED by D-038 (2026-12-29)** — the hosted model is abandoned before execution; no machine action was ever taken under this runbook. Preserved as history; the app is now fully local (see docs/RELOCALIZATION-PLAN.md). Every operational step below requires separate explicit owner approval with the exact intended changes shown first (CR-001 §6/§D). Plan approval ≠ operational authorization. No credentials, tokens, or private network details are recorded here or in source control.
 
 Companion documents: ARCHITECTURE.md §§18–20 (service/auth/network/health contracts), DECISIONS.md D-017…D-020 + ADR-001, PHASE-SEQUENCE.md (server workstream S1–S5).
 

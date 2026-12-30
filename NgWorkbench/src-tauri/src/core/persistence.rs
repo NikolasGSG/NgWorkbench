@@ -26,12 +26,15 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 /// Latest client cache schema version (number of applied migrations).
-pub const LATEST_SCHEMA_VERSION: u32 = 3;
+pub const LATEST_SCHEMA_VERSION: u32 = 6;
 
 const MIGRATIONS: &[&str] = &[
     include_str!("../../migrations/0001_initial.sql"),
     include_str!("../../migrations/0002_settings_window.sql"),
     include_str!("../../migrations/0003_search_backup.sql"),
+    include_str!("../../migrations/0004_relocalize.sql"),
+    include_str!("../../migrations/0005_rules.sql"),
+    include_str!("../../migrations/0006_saved_views.sql"),
 ];
 
 /// Current schema version stored in the database header.

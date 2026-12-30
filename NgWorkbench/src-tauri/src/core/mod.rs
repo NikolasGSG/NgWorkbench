@@ -8,6 +8,14 @@ pub mod keys;
 
 /// Pure domain entities and rules (Phase 3).
 pub mod domain;
+/// Plan studio rules/automation engine: pure types, validation, safeguards,
+/// gates, matching and planning (Stage A).
+pub mod rules;
+/// Rules/automation service: rule/proposal/run persistence and the atomic
+/// task flows that fire rules (Stage A).
+pub mod automation;
+/// Pure critical-path scheduling analysis and schedule impact preview (Stage A).
+pub mod schedule;
 /// Artifact-link edge graph (Phase 3).
 pub mod graph;
 /// Entity SQL repositories + outbox-enqueue-in-transaction (Phase 3).
@@ -24,7 +32,5 @@ pub mod events {}
 pub mod integrations;
 /// Client cache export/validate/restore and restore guard (Phase 5).
 pub mod backup;
-/// Offline cache, outbox, and conflict journal (Phase 3, D-018).
-pub mod sync;
 /// Per-window session persistence and cross-window lookup (Phase 4, D-032).
 pub mod workspace;

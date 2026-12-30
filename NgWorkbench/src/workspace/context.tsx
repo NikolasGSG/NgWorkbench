@@ -10,10 +10,8 @@ import { command } from '../core-api/client';
 import { errorMessage } from '../core-api/errors';
 import {
   ACTIVATE_ARTIFACT_EVENT,
-  WORKSPACE_CHANGED_EVENT,
   onEvent,
 } from '../core-api/events';
-import type { SyncStatus } from '../core-api/types';
 import { currentWindowLabel } from '../core-api/window';
 import {
   activateTab as activateTabIn,
@@ -31,9 +29,7 @@ interface WorkspaceContextValue {
   label: string;
   hydrated: boolean;
   dbError: string | null;
-  syncStatus: SyncStatus | null;
   paletteOpen: boolean;
-  conflictsOpen: boolean;
   tabTitles: Record<string, string>;
   activeStudio: string;
   activeProjectId: string | null;
@@ -41,7 +37,6 @@ interface WorkspaceContextValue {
   tabs: TabRef[];
   activeTab: TabRef | null;
   setPaletteOpen: (open: boolean) => void;
-  setConflictsOpen: (open: boolean) => void;
   setActiveStudio: (id: string) => void;
   setActiveProjectId: (id: string | null) => void;
   toggleInspector: () => void;
@@ -49,7 +44,6 @@ interface WorkspaceContextValue {
   closeTab: (ref: TabRef) => void;
   activateTab: (ref: TabRef) => void;
   registerTabTitle: (ref: TabRef, title: string) => void;
-  refreshSync: () => Promise<void>;
   newWindow: () => Promise<void>;
 }
 
@@ -60,19 +54,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [label, setLabel] = useState('main');
   const [hydrated, setHydrated] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [conflictsOpen, setConflictsOpen] = useState(false);
   const [tabTitles, setTabTitles] = useState<Record<string, string>>({});
-
-  const refreshSync = useCallback(async () => {
-    try {
-      const status = await command<SyncStatus>('sync_status');
-      setSyncStatus(status);
-    } catch (error) {
-      setDbError(errorMessage(error));
-    }
-  }, []);
 
   // Hydration (D-032): restore this window's logical session, then subscribe
   // to cross-window activation and workspace-wide mutation broadcasts.
@@ -101,20 +84,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           setWindowState((s) => openTabIn(s, ref));
         });
         unsubscribes.push(offActivate);
-        const offChanged = await onEvent<null>(WORKSPACE_CHANGED_EVENT, () => {
-          void refreshSync();
-        });
-        unsubscribes.push(offChanged);
       } catch {
         // Outside Tauri there is no event bus; the shell still renders.
       }
-      void refreshSync();
     })();
     return () => {
       cancelled = true;
       unsubscribes.forEach((off) => off());
     };
-  }, [refreshSync]);
+  }, []);
 
   // Debounced session persistence; only after hydration so defaults never
   // overwrite a stored session before it has been read.
@@ -205,9 +183,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         label,
         hydrated,
         dbError,
-        syncStatus,
         paletteOpen,
-        conflictsOpen,
         tabTitles,
         activeStudio: windowState.active_studio,
         activeProjectId: windowState.active_project_id,
@@ -215,7 +191,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         tabs: windowState.tabs,
         activeTab: windowState.active_tab,
         setPaletteOpen,
-        setConflictsOpen,
         setActiveStudio,
         setActiveProjectId,
         toggleInspector,
@@ -223,7 +198,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         closeTab,
         activateTab,
         registerTabTitle,
-        refreshSync,
         newWindow,
       }}
     >

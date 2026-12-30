@@ -3,7 +3,6 @@
 export interface AppInfo {
   name: string;
   version: string;
-  protocol_version: number;
   schema_version: number;
 }
 
@@ -39,6 +38,163 @@ export interface Task {
   revision: number;
 }
 
+export interface Milestone {
+  id: string;
+  project_id: string;
+  phase_id: string | null;
+  name: string;
+  due_date: number | null;
+  position: number;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface Phase {
+  id: string;
+  project_id: string;
+  name: string;
+  position: number;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface TaskDependency {
+  id: string;
+  task_id: string;
+  depends_on_task_id: string;
+  kind: string;
+  created_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface TimeEntry {
+  id: string;
+  project_id: string;
+  task_id: string | null;
+  start_ts: number;
+  end_ts: number | null;
+  comment: string;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface Decision {
+  id: string;
+  project_id: string;
+  title: string;
+  body: string;
+  decided_at: number | null;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export type RuleTriggerKind = 'task_created' | 'status_changed' | 'status_gate' | 'manual';
+export type RuleApprovalMode = 'automatic' | 'manual';
+export type GateCheck = 'estimate_set' | 'dependencies_done';
+export type RuleActionKind =
+  | 'set_status'
+  | 'set_priority'
+  | 'set_estimate'
+  | 'set_due_in_days';
+export type RuleProposalStatus = 'pending' | 'approved' | 'rejected';
+
+export interface Rule {
+  id: string;
+  project_id: string;
+  name: string;
+  trigger_kind: RuleTriggerKind;
+  trigger_from_status: TaskStatus | null;
+  trigger_to_status: TaskStatus | null;
+  condition_priority: Priority | null;
+  condition_status: TaskStatus | null;
+  gate_check: GateCheck | null;
+  approval_mode: RuleApprovalMode;
+  enabled: boolean;
+  position: number;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface RuleAction {
+  id: string;
+  rule_id: string;
+  kind: RuleActionKind;
+  value: string;
+  position: number;
+  created_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface RuleWithActions {
+  rule: Rule;
+  actions: RuleAction[];
+}
+
+export interface RuleActionInput {
+  kind: RuleActionKind;
+  value: string;
+}
+
+export interface RuleProposal {
+  id: string;
+  project_id: string;
+  rule_id: string;
+  task_id: string;
+  action_kind: RuleActionKind;
+  value: string;
+  status: RuleProposalStatus;
+  created_at: number;
+  resolved_at: number | null;
+  revision: number;
+}
+
+export interface RuleRun {
+  id: string;
+  project_id: string;
+  rule_id: string;
+  task_id: string | null;
+  trigger_kind: RuleTriggerKind;
+  outcome: string;
+  message: string;
+  created_at: number;
+}
+
+export interface RulePreviewChange {
+  kind: RuleActionKind;
+  value: string;
+  current_value: string;
+  noop: boolean;
+}
+
+export interface RulePreviewItem {
+  task_id: string;
+  task_title: string;
+  changes: RulePreviewChange[];
+}
+
+export interface RulePreview {
+  rule_id: string;
+  items: RulePreviewItem[];
+}
+
+export interface RuleRunReport {
+  rule_id: string;
+  matched: number;
+  changed: number;
+}
+
 export interface Note {
   id: string;
   project_id: string;
@@ -60,44 +216,6 @@ export interface ArtifactLink {
   created_at: number;
   deleted_at: number | null;
   revision: number;
-}
-
-export interface Op {
-  op_id: string;
-  entity_id: string;
-  entity_type: string;
-  base_revision: number;
-  payload: unknown;
-  client_ts: number;
-}
-
-export interface Handshake {
-  protocol_version: number;
-  schema_version: number;
-  compatible: boolean;
-}
-
-export interface PushReport {
-  synced: number;
-  conflicts: number;
-}
-
-export interface SyncStatus {
-  pending: number;
-  conflicts: number;
-  reachable: boolean;
-}
-
-export interface ConflictRecord {
-  id: string;
-  op_id: string;
-  entity_id: string;
-  entity_type: string;
-  local_payload: unknown;
-  remote_payload: unknown;
-  base_revision: number;
-  remote_revision: number;
-  created_at: number;
 }
 
 export interface FileRef {
@@ -146,12 +264,57 @@ export interface BackupInfo {
   note_count: number;
 }
 
-export interface FileBackupQueueItem {
+export interface SavedView {
   id: string;
   project_id: string;
-  relative_path: string;
-  size_bytes: number;
-  mtime: number;
-  state: string;
-  queued_at: number;
+  name: string;
+  filter_json: string;
+  position: number;
+  created_at: number;
+  updated_at: number;
+  deleted_at: number | null;
+  revision: number;
+}
+
+export interface SavedViewFilter {
+  status?: TaskStatus;
+  priority?: Priority;
+  phase_id?: string;
+  sort_by?: 'due_date' | 'priority' | 'created_at' | 'title';
+  sort_order?: 'asc' | 'desc';
+}
+
+export interface ScheduledTask {
+  task_id: string;
+  title: string;
+  status: TaskStatus;
+  duration_ms: number;
+  earliest_start: number;
+  earliest_finish: number;
+  latest_start: number;
+  latest_finish: number;
+  float_ms: number;
+  is_critical: boolean;
+}
+
+export interface CriticalPathResult {
+  tasks: ScheduledTask[];
+  critical_path_ids: string[];
+  total_duration_ms: number;
+  has_cycle: boolean;
+}
+
+export interface ImpactedTask {
+  task_id: string;
+  title: string;
+  original_due_date: number | null;
+  shifted_due_date: number | null;
+  shift_ms: number;
+  depth: number;
+}
+
+export interface ScheduleImpactResult {
+  source_task_id: string;
+  shift_ms: number;
+  impacted_tasks: ImpactedTask[];
 }

@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use rusqlite::{params, Connection};
+use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::core::domain::{validate_relative_path, FileRef, Project};
@@ -30,17 +30,6 @@ pub struct RescanReport {
     pub changed: Vec<String>,
     pub missing: Vec<String>,
     pub unchanged: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct FileBackupQueueItem {
-    pub id: String,
-    pub project_id: String,
-    pub relative_path: String,
-    pub size_bytes: i64,
-    pub mtime: i64,
-    pub state: String,
-    pub queued_at: i64,
 }
 
 fn io_err(context: &str, e: std::io::Error) -> AppError {
@@ -304,71 +293,4 @@ pub fn trash_file(conn: &Connection, project: &Project, file_ref: &FileRef) -> A
     let home = std::env::var("HOME")
         .map_err(|_| AppError::new(ErrorKind::Io, "HOME environment not set"))?;
     trash_file_to(conn, project, file_ref, &Path::new(&home).join(".Trash"))
-}
-
-/// Enqueue changed/new files for later host backup push (S3/S4). Returns
-/// how many queue rows were newly queued or refreshed.
-pub fn queue_changed_files(conn: &Connection, project: &Project) -> AppResult<usize> {
-    let root = Path::new(&project.root_path);
-    let scanned = scan_project(root)?;
-    let now = crate::core::domain::now_ms();
-    let mut queued = 0usize;
-    for entry in &scanned {
-        let existing: Option<(i64, i64, String)> = conn
-            .query_row(
-                "SELECT size_bytes,mtime,state FROM file_backup_queue
-                 WHERE project_id=?1 AND relative_path=?2",
-                params![project.id, entry.relative_path],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .ok();
-        if let Some((size, mtime, _state)) = existing {
-            if size == entry.size_bytes && mtime == entry.mtime {
-                continue;
-            }
-        }
-        conn.execute(
-            "INSERT INTO file_backup_queue(id,project_id,relative_path,size_bytes,mtime,state,queued_at,updated_at)
-             VALUES(?1,?2,?3,?4,?5,'pending',?6,?6)
-             ON CONFLICT(project_id,relative_path) DO UPDATE SET
-               size_bytes=excluded.size_bytes, mtime=excluded.mtime,
-               state='pending', updated_at=excluded.updated_at",
-            params![
-                crate::core::domain::new_id(),
-                project.id,
-                entry.relative_path,
-                entry.size_bytes,
-                entry.mtime,
-                now
-            ],
-        )?;
-        queued += 1;
-    }
-    Ok(queued)
-}
-
-pub fn list_file_backup_queue(
-    conn: &Connection,
-    project_id: &str,
-) -> AppResult<Vec<FileBackupQueueItem>> {
-    let mut stmt = conn.prepare(
-        "SELECT id,project_id,relative_path,size_bytes,mtime,state,queued_at
-         FROM file_backup_queue WHERE project_id=?1 ORDER BY relative_path",
-    )?;
-    let rows = stmt.query_map([project_id], |r| {
-        Ok(FileBackupQueueItem {
-            id: r.get(0)?,
-            project_id: r.get(1)?,
-            relative_path: r.get(2)?,
-            size_bytes: r.get(3)?,
-            mtime: r.get(4)?,
-            state: r.get(5)?,
-            queued_at: r.get(6)?,
-        })
-    })?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row?);
-    }
-    Ok(out)
 }
