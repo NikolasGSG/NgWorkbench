@@ -1,0 +1,11 @@
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+target/
+src-tauri/gen/
+
+# OS and local files
+.DS_Store
+*.local
+*.log

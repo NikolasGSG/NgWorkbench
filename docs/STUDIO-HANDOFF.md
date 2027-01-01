@@ -54,7 +54,7 @@ Server-side review (tailnet bind, firewall, token auth, LUKS) is S5 work and is 
 6. **Files.** Authored content stays file-backed in user-owned project folders (relative POSIX paths, D-011/D-015). DB stores metadata/refs only. File ops go through the filesystem commands (scan/rescan/import/Trash); never delete permanently — Trash only.
 7. **Errors.** Throw/return the typed taxonomy (`Validation, NotFound, Conflict, PermissionDenied, Io, Db, Migration, IntegrationUnavailable, Cancelled`, PascalCase on the wire) via `errorMessage()` in UI. Status UI uses shape+text, never colour alone.
 8. **Ports.** Browser/Spotify/VS Code are registry entries only. Real connections need their own owner-approved roadmaps (O-05 engine feasibility vs Ventura WKWebView first; O-06 Spotify policy/OAuth; O-07 VS Code window vs bridge model). Core work must never block on a port.
-9. **Tests.** Rust: integration tests in `src-tauri/tests/` (temp encrypted DBs, test keys, MockHost — never live Keychain/network). Frontend: Vitest node-env pure-logic suites beside code. Run `cargo test`, `npm run test`, `npm run build`, `npm run tauri:dev` before claiming completion (verification before completion, engineering discipline notes).
+9. **Tests.** Rust: integration tests in `src-tauri/tests/` (temp encrypted DBs, test keys, MockHost — never live Keychain/network). Frontend: Vitest node-env pure-logic suites beside code. Run `cargo test`, `npm run test`, `npm run build`, `npm run tauri:dev` before claiming completion (verification before completion).
 
 ## 5. Known limitations / deferred register
 
