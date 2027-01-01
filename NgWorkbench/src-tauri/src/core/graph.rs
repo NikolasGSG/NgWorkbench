@@ -79,6 +79,8 @@ fn target_exists(conn: &Connection, target_type: &str, target_id: &str) -> AppRe
         "project" => "project",
         "task" => "task",
         "note" => "note",
+        "research_source" => "research_source",
+        "container" => "container",
         "milestone" => "milestone",
         "phase" => "phase",
         "decision_log" => "decision_log",
@@ -102,4 +104,27 @@ fn target_exists(conn: &Connection, target_type: &str, target_id: &str) -> AppRe
 pub fn create_link(conn: &Connection, link: &ArtifactLink) -> AppResult<()> {
     link.validate()?;
     insert_link(conn, link)
+}
+
+/// Every live link, oldest first (project-scoped filtering is the caller's job).
+pub fn list_all_links(conn: &Connection) -> AppResult<Vec<ArtifactLink>> {
+    let mut stmt = conn.prepare(
+        "SELECT * FROM artifact_link WHERE deleted_at IS NULL ORDER BY created_at, id",
+    )?;
+    let rows = stmt.query_map([], map_row)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+/// Soft-delete one link by id (remove-link actions in Research/Inspector UI).
+pub fn delete_link(conn: &Connection, id: &str) -> AppResult<()> {
+    let now = crate::core::domain::now_ms();
+    conn.execute(
+        "UPDATE artifact_link SET deleted_at=?1, revision=revision+1 WHERE id=?2 AND deleted_at IS NULL",
+        params![now, id],
+    )?;
+    Ok(())
 }

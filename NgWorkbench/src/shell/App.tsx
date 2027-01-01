@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { studios } from '../studios/manifest';
+import { UnsavedChangesDialog } from '../studios/create/UnsavedChangesDialog';
 import { useWorkspace } from '../workspace/context';
 import { CommandPalette } from './CommandPalette';
 import { Inspector } from './Inspector';
@@ -14,6 +15,11 @@ export function App() {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      // A modal dialog (editor guard, shortcuts, discard/reload confirm) owns
+      // the keyboard; shell shortcuts such as Cmd/Ctrl+W must not stack on it.
+      if (event.defaultPrevented) return;
+      if (ws.pendingGuard !== null) return;
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
       const target = event.target as HTMLElement | null;
       const inTextField =
         target !== null &&
@@ -58,11 +64,14 @@ export function App() {
   }, [ws]);
 
   return (
-    <div className="shell">
+    <div className={ws.focusMode ? 'shell shell--focus' : 'shell'}>
       <Sidebar />
       <WorkArea />
       {ws.inspectorOpen && <Inspector />}
       {ws.paletteOpen && <CommandPalette />}
+      {ws.pendingGuard !== null && (
+        <UnsavedChangesDialog pending={ws.pendingGuard} onResolve={ws.resolvePendingGuard} />
+      )}
     </div>
   );
 }

@@ -112,6 +112,39 @@ impl Priority {
     }
 }
 
+/// Repeat-rule frequency for recurring tasks (Stage A).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecurrenceFreq {
+    Daily,
+    Weekly,
+    Monthly,
+}
+
+impl RecurrenceFreq {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RecurrenceFreq::Daily => "daily",
+            RecurrenceFreq::Weekly => "weekly",
+            RecurrenceFreq::Monthly => "monthly",
+        }
+    }
+    pub fn parse(s: &str) -> AppResult<Self> {
+        match s {
+            "daily" => Ok(RecurrenceFreq::Daily),
+            "weekly" => Ok(RecurrenceFreq::Weekly),
+            "monthly" => Ok(RecurrenceFreq::Monthly),
+            _ => Err(AppError::new(
+                ErrorKind::Validation,
+                format!("unknown recurrence frequency: {s}"),
+            )),
+        }
+    }
+}
+
+/// Longest accepted repeat interval in periods (Stage A).
+pub const MAX_RECURRENCE_INTERVAL: i64 = 365;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub id: String,
@@ -161,6 +194,10 @@ pub struct Task {
     pub position: i64,
     pub start_date: Option<i64>,
     pub due_date: Option<i64>,
+    /// Repeat rule (Stage A): `None` means the task does not repeat.
+    pub recurrence_freq: Option<RecurrenceFreq>,
+    pub recurrence_interval: i64,
+    pub recurrence_until: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
     pub deleted_at: Option<i64>,
@@ -183,6 +220,9 @@ impl Task {
             position: 0,
             start_date: None,
             due_date: None,
+            recurrence_freq: None,
+            recurrence_interval: 1,
+            recurrence_until: None,
             created_at: now,
             updated_at: now,
             deleted_at: None,
@@ -199,6 +239,20 @@ impl Task {
                     "estimate_minutes must be >= 0",
                 ));
             }
+        }
+        if !(1..=MAX_RECURRENCE_INTERVAL).contains(&self.recurrence_interval) {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                format!("recurrence_interval must be between 1 and {MAX_RECURRENCE_INTERVAL}"),
+            ));
+        }
+        if self.recurrence_freq.is_none()
+            && (self.recurrence_interval != 1 || self.recurrence_until.is_some())
+        {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                "recurrence_interval and recurrence_until require a recurrence frequency",
+            ));
         }
         Ok(())
     }
@@ -238,6 +292,69 @@ impl Note {
     pub fn validate(&self) -> AppResult<()> {
         require_non_empty("note project_id", &self.project_id)?;
         require_non_empty("note title", &self.title)?;
+        validate_relative_path(&self.relative_path)
+    }
+}
+
+/// A Create studio container (Stage B): metadata row for one file-backed
+/// document, slide deck, spreadsheet, or canvas. Authored bytes live in the
+/// project folder at `relative_path`; this row is metadata plus that path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Container {
+    pub id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub title: String,
+    pub relative_path: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl Container {
+    pub fn new(project_id: &str, kind: &str, title: &str, relative_path: &str) -> AppResult<Self> {
+        require_non_empty("container project_id", project_id)?;
+        crate::core::containers::ContainerKind::parse(kind)?;
+        let title_trimmed = title.trim();
+        require_non_empty("container title", title_trimmed)?;
+        if title_trimmed.chars().count() > crate::core::containers::MAX_TITLE_CHARS {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                format!(
+                    "container title is too long (max {} characters)",
+                    crate::core::containers::MAX_TITLE_CHARS
+                ),
+            ));
+        }
+        validate_relative_path(relative_path)?;
+        let now = now_ms();
+        Ok(Self {
+            id: new_id(),
+            project_id: project_id.to_string(),
+            kind: kind.to_string(),
+            title: title_trimmed.to_string(),
+            relative_path: relative_path.to_string(),
+            created_at: now,
+            updated_at: now,
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("container project_id", &self.project_id)?;
+        crate::core::containers::ContainerKind::parse(&self.kind)?;
+        let title_trimmed = self.title.trim();
+        require_non_empty("container title", title_trimmed)?;
+        if title_trimmed.chars().count() > crate::core::containers::MAX_TITLE_CHARS {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                format!(
+                    "container title is too long (max {} characters)",
+                    crate::core::containers::MAX_TITLE_CHARS
+                ),
+            ));
+        }
         validate_relative_path(&self.relative_path)
     }
 }
@@ -600,6 +717,154 @@ impl SavedView {
         require_non_empty("saved view filter_json", &self.filter_json)?;
         serde_json::from_str::<serde_json::Value>(&self.filter_json).map_err(|e| {
             AppError::new(ErrorKind::Validation, format!("invalid filter JSON: {e}"))
+        })?;
+        Ok(())
+    }
+}
+
+/// A research source (Research studio): bibliographic metadata in the DB;
+/// excerpts and reading notes live in the linked Markdown note file
+/// (`reading_note_id`), never only in this row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResearchSource {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub authors: String,
+    pub year: Option<i64>,
+    pub source_type: String,
+    pub url: String,
+    pub doi: String,
+    pub publisher: String,
+    pub status: String,
+    pub reading_note_id: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl ResearchSource {
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("source project_id", &self.project_id)?;
+        require_non_empty("source title", &self.title)?;
+        crate::core::research::validate_source_type(&self.source_type)?;
+        crate::core::research::validate_source_status(&self.status)?;
+        crate::core::research::validate_year(self.year)?;
+        Ok(())
+    }
+}
+
+/// One editor activity row for a container (E3). Draft lifecycle rows landed
+/// in E3; save, external, and version rows in E4/E5. Serializes camelCase for
+/// the wire. `actor` is one of app, external, or system (also enforced by a
+/// table CHECK).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContainerActivity {
+    pub id: String,
+    pub container_id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub actor: String,
+    pub detail: String,
+    pub version_id: Option<String>,
+    pub window_label: Option<String>,
+    pub created_at: i64,
+}
+
+impl ContainerActivity {
+    pub fn new(
+        container_id: &str,
+        project_id: &str,
+        kind: &str,
+        actor: &str,
+        detail: &str,
+        version_id: Option<&str>,
+        window_label: Option<&str>,
+    ) -> AppResult<Self> {
+        require_non_empty("activity container_id", container_id)?;
+        require_non_empty("activity project_id", project_id)?;
+        require_non_empty("activity kind", kind)?;
+        if !matches!(actor, "app" | "external" | "system") {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                format!("activity actor is not valid: {actor}"),
+            ));
+        }
+        Ok(Self {
+            id: new_id(),
+            container_id: container_id.to_string(),
+            project_id: project_id.to_string(),
+            kind: kind.to_string(),
+            actor: actor.to_string(),
+            detail: detail.to_string(),
+            version_id: version_id.map(str::to_string),
+            window_label: window_label.map(str::to_string),
+            created_at: now_ms(),
+        })
+    }
+}
+
+/// A tag name (Research studio). Tags are global rows; `tagging` links them
+/// to entities (notes, sources) by (entity_type, entity_id).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tag {
+    pub id: String,
+    pub name: String,
+    pub created_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl Tag {
+    pub fn new(name: &str) -> AppResult<Self> {
+        let name = crate::core::research::validate_tag_name(name)?;
+        Ok(Self {
+            id: new_id(),
+            name,
+            created_at: now_ms(),
+            deleted_at: None,
+            revision: 0,
+        })
+    }
+    pub fn validate(&self) -> AppResult<()> {
+        crate::core::research::validate_tag_name(&self.name)?;
+        Ok(())
+    }
+}
+
+/// A saved Research filter view (kind: notes|sources; filter_json shape is
+/// owned by the frontend format helpers and validated again on apply).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResearchSavedView {
+    pub id: String,
+    pub project_id: String,
+    pub kind: String,
+    pub name: String,
+    pub filter_json: String,
+    pub position: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub deleted_at: Option<i64>,
+    pub revision: i64,
+}
+
+impl ResearchSavedView {
+    pub fn validate(&self) -> AppResult<()> {
+        require_non_empty("research saved view project_id", &self.project_id)?;
+        require_non_empty("research saved view name", &self.name)?;
+        if self.kind != "notes" && self.kind != "sources" {
+            return Err(AppError::new(
+                ErrorKind::Validation,
+                format!("unknown research saved view kind: {}", self.kind),
+            ));
+        }
+        serde_json::from_str::<serde_json::Value>(&self.filter_json).map_err(|e| {
+            AppError::new(
+                ErrorKind::Validation,
+                format!("invalid filter JSON: {e}"),
+            )
         })?;
         Ok(())
     }

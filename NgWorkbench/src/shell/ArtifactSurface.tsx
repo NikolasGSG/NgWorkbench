@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { command } from '../core-api/client';
 import { errorMessage } from '../core-api/errors';
 import { onEvent, WORKSPACE_CHANGED_EVENT } from '../core-api/events';
-import type { FileRef, Note, Project, RescanReport, Task } from '../core-api/types';
+import type { Decision, FileRef, Note, Project, RescanReport, Task } from '../core-api/types';
+import { BuildFileSurface } from '../studios/build/BuildFileSurface';
+import { ContainerEditor } from '../studios/create/ContainerEditor';
+import { NoteEditor } from '../studios/research/NoteEditor';
+import { SourceDetail } from '../studios/research/SourcesView';
 import { useWorkspace } from '../workspace/context';
 import type { TabRef } from '../workspace/state';
 
@@ -10,6 +14,7 @@ interface Loaded {
   project: Project | null;
   task: Task | null;
   note: Note | null;
+  decision: Decision | null;
   tasks: Task[];
   notes: Note[];
   files: FileRef[];
@@ -19,6 +24,7 @@ const EMPTY: Loaded = {
   project: null,
   task: null,
   note: null,
+  decision: null,
   tasks: [],
   notes: [],
   files: [],
@@ -28,10 +34,10 @@ function reportSummary(report: RescanReport): string {
   return `Rescan: ${report.added.length} added · ${report.changed.length} changed · ${report.missing.length} missing · ${report.unchanged} unchanged`;
 }
 
-/// Record surface for the active artifact tab (Phases 4–5): project/task/
-/// note metadata, cross-links, and — for projects — the filesystem section
+/// Record surface for the active artifact tab (Phases 4–5): project/task
+/// metadata, cross-links, and — for projects — the filesystem section
 /// (scan/rescan report, import, relocate, Trash, backup queue; D-034).
-/// Authored note file content arrives with editors in a later roadmap.
+/// Note/source tabs render the Research studio editors (Stage C).
 export function ArtifactSurface({ tab }: { tab: TabRef }) {
   const { openArtifact, setActiveProjectId, registerTabTitle, closeTab } = useWorkspace();
   const [data, setData] = useState<Loaded>(EMPTY);
@@ -63,7 +69,9 @@ export function ArtifactSurface({ tab }: { tab: TabRef }) {
     void (async () => {
       try {
         let loaded = EMPTY;
-        if (tab.entity_type === 'project') {
+        if (tab.entity_type === 'container') {
+          // Container tabs render the Create studio editor; it loads its own content.
+        } else if (tab.entity_type === 'project') {
           const project = await command<Project | null>('get_project', { id: tab.entity_id });
           if (project) registerTabTitle(tab, project.name);
           const [tasks, notes, files] = project
@@ -82,6 +90,10 @@ export function ArtifactSurface({ tab }: { tab: TabRef }) {
           const note = await command<Note | null>('get_note', { id: tab.entity_id });
           if (note) registerTabTitle(tab, note.title);
           loaded = { ...EMPTY, note };
+        } else if (tab.entity_type === 'decision_log') {
+          const decision = await command<Decision | null>('get_decision', { id: tab.entity_id });
+          if (decision) registerTabTitle(tab, decision.title);
+          loaded = { ...EMPTY, decision };
         }
         if (!cancelled) {
           setData(loaded);
@@ -109,6 +121,26 @@ export function ArtifactSurface({ tab }: { tab: TabRef }) {
         <p role="alert" className="error-text">
           {error}
         </p>
+      </div>
+    );
+  }
+
+  if (tab.entity_type === 'container') {
+    return <ContainerEditor containerId={tab.entity_id} />;
+  }
+
+  if (tab.entity_type === 'build_file') {
+    return <BuildFileSurface tab={tab} />;
+  }
+
+  if (tab.entity_type === 'note') {
+    return <NoteEditor noteId={tab.entity_id} />;
+  }
+
+  if (tab.entity_type === 'research_source') {
+    return (
+      <div className="artifact">
+        <SourceDetail sourceId={tab.entity_id} />
       </div>
     );
   }
@@ -367,20 +399,20 @@ export function ArtifactSurface({ tab }: { tab: TabRef }) {
     );
   }
 
-  if (tab.entity_type === 'note' && data.note) {
-    const n = data.note;
+  if (tab.entity_type === 'decision_log' && data.decision) {
+    const d = data.decision;
     return (
       <div className="artifact">
-        <h2 className="studio__title">{n.title}</h2>
+        <h2 className="studio__title">{d.title}</h2>
         <dl className="artifact__meta">
-          <dt>File</dt>
-          <dd>{n.relative_path}</dd>
+          <dt>Decided</dt>
+          <dd>{d.decided_at !== null ? new Date(d.decided_at).toLocaleDateString() : '—'}</dd>
         </dl>
+        <p className="research__decision-body">{d.body}</p>
         <p className="studio__placeholder">
-          Note content is the Markdown file in the project folder (editing arrives with a later
-          roadmap).
+          Decisions are recorded in the Plan studio; Research links to them here.
         </p>
-        <button type="button" onClick={() => openProject(n.project_id)}>
+        <button type="button" onClick={() => openProject(d.project_id)}>
           Open project
         </button>
       </div>

@@ -67,6 +67,20 @@ pub fn rebuild_index(conn: &Connection) -> AppResult<usize> {
         }
     }
     {
+        // Research sources (Stage C): metadata only; note bodies are covered
+        // by the Research studio's own literal search, not this index.
+        let mut stmt = conn.prepare(
+            "SELECT id,title,authors||' '||url||' '||doi||' '||publisher FROM research_source WHERE deleted_at IS NULL ORDER BY id",
+        )?;
+        let found = stmt.query_map([], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+        })?;
+        for row in found {
+            let (id, title, body) = row?;
+            rows.push(("research_source".to_string(), id, title, body));
+        }
+    }
+    {
         let mut stmt = conn.prepare(
             "SELECT id,name,relative_path FROM file_ref WHERE deleted_at IS NULL ORDER BY id",
         )?;

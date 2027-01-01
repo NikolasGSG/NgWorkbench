@@ -12,9 +12,9 @@ use ngworkbench_lib::core::repositories::{
     create_task, create_task_dependency, create_time_entry, delete_task_dependency, get_milestone,
     get_note, get_phase, get_project, get_saved_view, get_task, list_dependents, list_all_tasks,
     list_decisions, list_milestones, list_phases, list_projects, list_saved_views, list_tasks,
-    list_task_dependencies, list_time_entries, list_time_entries_for_task, set_task_status,
-    soft_delete_milestone, soft_delete_phase, soft_delete_project, soft_delete_saved_view,
-    stop_time_entry, get_time_entry,
+    list_task_dependencies, list_time_entries, list_time_entries_for_task, set_task_due_date,
+    set_task_status, soft_delete_milestone, soft_delete_phase, soft_delete_project,
+    soft_delete_saved_view, stop_time_entry, get_time_entry,
 };
 use ngworkbench_lib::error::ErrorKind;
 
@@ -353,6 +353,32 @@ fn stop_time_entry_rejects_already_stopped_and_unknown() {
     let p = tmp("timeentry-err");
     let conn = open_cache(&p, &KEY).unwrap();
     let err = stop_time_entry(&conn, "no-such-id").unwrap_err();
+    assert_eq!(err.kind, ErrorKind::NotFound);
+    drop(conn);
+    let _ = std::fs::remove_file(&p);
+}
+
+#[test]
+fn set_task_due_date_sets_clears_and_rejects_unknown() {
+    let p = tmp("due-date");
+    let conn = open_cache(&p, &KEY).unwrap();
+    let proj = Project::new("P", "/tmp/p").unwrap();
+    create_project(&conn, &proj).unwrap();
+    let task = Task::new(&proj.id, "Plan me").unwrap();
+    create_task(&conn, &task).unwrap();
+
+    let due = 1_735_516_800_000;
+    let scheduled = set_task_due_date(&conn, &task.id, Some(due)).unwrap();
+    assert_eq!(scheduled.due_date, Some(due));
+    assert_eq!(scheduled.revision, task.revision + 1);
+    assert_eq!(get_task(&conn, &task.id).unwrap().unwrap().due_date, Some(due));
+
+    let cleared = set_task_due_date(&conn, &task.id, None).unwrap();
+    assert_eq!(cleared.due_date, None);
+    assert_eq!(cleared.id, task.id);
+    assert!(cleared.updated_at >= scheduled.updated_at);
+
+    let err = set_task_due_date(&conn, "no-such-task", Some(due)).unwrap_err();
     assert_eq!(err.kind, ErrorKind::NotFound);
     drop(conn);
     let _ = std::fs::remove_file(&p);

@@ -14,6 +14,7 @@
 use rusqlite::{params, Connection, Row};
 
 use crate::core::domain::{new_id, now_ms, Priority, Task, TaskStatus};
+use crate::core::recurrence;
 use crate::core::repositories;
 use crate::core::rules::{
     self, ApprovalMode, GateBlock, GateCheck, MatchContext, PlannedAction, ProposalStatus, Rule,
@@ -585,6 +586,8 @@ pub fn create_task(
     plan_and_apply_event(&tx, &task, &MatchContext::TaskCreated, now)?;
     let after = repositories::get_task(&tx, &task.id)?
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, "task not found"))?;
+    // A task_created rule may complete a task; recurring tasks repeat from here too.
+    spawn_next_occurrence_on_done(&tx, &task, &after, now)?;
     tx.commit()?;
     Ok(after)
 }
@@ -625,11 +628,53 @@ fn gate_check(conn: &Connection, task: &Task, target: TaskStatus) -> AppResult<O
     Ok(rules::first_gate_block(&gates, task, target, &open_titles))
 }
 
+/// The one place that turns "a recurring task landed on Done" into its next
+/// occurrence. Every write path that can complete a task calls it inside its
+/// own transaction after the writes: direct status changes, automatic rules,
+/// Run now, and approved proposals. A transition that starts at Done (for
+/// example re-completing a reopened task) spawns nothing, and nothing is
+/// spawned while the series already has an open occurrence, so reopening and
+/// completing the same task again never duplicates the series. The spawned
+/// task does not fire task-created or status-change rules.
+fn spawn_next_occurrence_on_done(
+    conn: &Connection,
+    before: &Task,
+    after: &Task,
+    now: i64,
+) -> AppResult<()> {
+    if before.status == TaskStatus::Done || after.status != TaskStatus::Done {
+        return Ok(());
+    }
+    let Some(mut next) = recurrence::spawn_occurrence(after, now) else {
+        return Ok(());
+    };
+    let series_has_open_occurrence = repositories::list_tasks(conn, &after.project_id)?
+        .iter()
+        .any(|t| {
+            t.id != after.id
+                && matches!(t.status, TaskStatus::Todo | TaskStatus::InProgress)
+                && t.title == after.title
+                && t.parent_task_id == after.parent_task_id
+                && t.recurrence_freq == after.recurrence_freq
+                && t.recurrence_interval == after.recurrence_interval
+                && t.recurrence_until == after.recurrence_until
+        });
+    if series_has_open_occurrence {
+        return Ok(());
+    }
+    next.position = repositories::next_position(conn, "task")?;
+    repositories::insert_task(conn, &next, false)?;
+    Ok(())
+}
+
 /// Changes a task's status. Setting the status it already has is a no-op.
 /// Enabled gate rules for the target status are checked next: a blocking gate
 /// logs a `blocked` run row and returns `Conflict` without touching the task.
 /// Otherwise the status write and the enabled `status_changed` rules run in
-/// ONE transaction.
+/// ONE transaction. When the task ends in Done (requested directly or set by
+/// an automatic rule), a recurring task's next occurrence is created in that
+/// same transaction through [`spawn_next_occurrence_on_done`]; the spawned
+/// task does not fire task-created or status-change rules.
 pub fn set_task_status(conn: &Connection, id: &str, target: TaskStatus) -> AppResult<Task> {
     let now = now_ms();
     let before = repositories::get_task(conn, id)?
@@ -671,6 +716,7 @@ pub fn set_task_status(conn: &Connection, id: &str, target: TaskStatus) -> AppRe
     )?;
     let after = repositories::get_task(&tx, &before.id)?
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, "task not found"))?;
+    spawn_next_occurrence_on_done(&tx, &before, &after, now)?;
     tx.commit()?;
     Ok(after)
 }
@@ -738,6 +784,11 @@ pub fn run_rule(conn: &Connection, rule_id: &str) -> AppResult<rules::ManualRunR
     for (task_id, changes) in &plans {
         let set = rules::change_set(changes, now)?;
         apply_task_change_set(&tx, task_id, &set, now)?;
+        if let Some(before) = tasks.iter().find(|t| t.id == *task_id) {
+            let after = repositories::get_task(&tx, task_id)?
+                .ok_or_else(|| AppError::new(ErrorKind::NotFound, "task not found"))?;
+            spawn_next_occurrence_on_done(&tx, before, &after, now)?;
+        }
         insert_rule_run(
             &tx,
             &RuleRun {
@@ -791,6 +842,9 @@ pub fn approve_rule_proposal(conn: &Connection, id: &str) -> AppResult<RulePropo
     let tx = conn.unchecked_transaction()?;
     if !noop {
         apply_task_change_set(&tx, &task.id, &set, now)?;
+        let after = repositories::get_task(&tx, &task.id)?
+            .ok_or_else(|| AppError::new(ErrorKind::NotFound, "task not found"))?;
+        spawn_next_occurrence_on_done(&tx, &task, &after, now)?;
     }
     let updated = tx.execute(
         "UPDATE rule_proposal SET status='approved', resolved_at=?1, revision=revision+1 WHERE id=?2 AND status='pending'",

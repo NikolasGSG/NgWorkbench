@@ -3,8 +3,11 @@ import { command } from '../../core-api/client';
 import { errorMessage } from '../../core-api/errors';
 import type { Task, TaskDependency, SavedViewFilter } from '../../core-api/types';
 import { useWorkspace } from '../../workspace/context';
+import { formatDueDate } from '../../core-api/date';
 import { applySavedViewFilter, describeFilter } from './saved-view-filter';
+import { taskRecurrenceLabel } from './recurrence-format';
 import { ScheduleImpactPreview } from './ScheduleImpactPreview';
+import { TASK_STATUS_LABELS } from './task-labels';
 
 interface TaskListProps {
   projectId: string;
@@ -25,13 +28,6 @@ export function TaskList({ projectId, filter }: TaskListProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [impactTaskId, setImpactTaskId] = useState<string | null>(null);
-
-  const STATUS_LABEL: Record<Task['status'], string> = {
-    todo: 'To do',
-    in_progress: 'In progress',
-    done: 'Done',
-    cancelled: 'Cancelled',
-  };
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -129,11 +125,19 @@ export function TaskList({ projectId, filter }: TaskListProps) {
                   {task.title}
                 </button>
                 <span className="task-list__row__status-chip">
-                  {STATUS_LABEL[task.status]}
+                  {TASK_STATUS_LABELS[task.status]}
                 </span>
                 <span className="task-list__row__priority">
                   {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
                 </span>
+                {taskRecurrenceLabel(task, formatDueDate) !== null ? (
+                  <span
+                    className="task-list__row__recurrence"
+                    title="Recurring task: marking it Done creates the next occurrence"
+                  >
+                    ↻ {taskRecurrenceLabel(task, formatDueDate)}
+                  </span>
+                ) : null}
                 {deps.length > 0 ? (
                   <span className="task-list__row__deps">
                     Depends on:{' '}
@@ -165,7 +169,7 @@ export function TaskList({ projectId, filter }: TaskListProps) {
                 onClick={() => void cycleStatus(task)}
                 aria-label={`Set status of ${task.title} to ${targetStatus(task.status)}`}
               >
-                {STATUS_LABEL[task.status]}
+                {TASK_STATUS_LABELS[task.status]}
               </button>
               <button
                 type="button"

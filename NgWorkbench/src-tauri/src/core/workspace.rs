@@ -102,11 +102,45 @@ pub fn load_window_session(conn: &Connection, label: &str) -> AppResult<Option<W
     Ok(Some(state))
 }
 
+fn build_file_tab_active(conn: &Connection, tab_id: &str) -> AppResult<bool> {
+    let Some((repo_id, relative_path)) = crate::core::build::parse_build_file_tab_id(tab_id)
+    else {
+        return Ok(false);
+    };
+    if crate::core::domain::validate_relative_path(&relative_path).is_err() {
+        return Ok(false);
+    }
+    let root: String = match conn.query_row(
+        "SELECT path FROM build_repo WHERE id=?1 AND deleted_at IS NULL",
+        [&repo_id],
+        |r| r.get(0),
+    ) {
+        Ok(root) => root,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(false),
+        Err(e) => return Err(e.into()),
+    };
+    let root_path = std::path::Path::new(&root);
+    let Ok(canon_root) = root_path.canonicalize() else {
+        return Ok(false);
+    };
+    let file = canon_root.join(&relative_path);
+    let Ok(canon_file) = file.canonicalize() else {
+        return Ok(false);
+    };
+    Ok(canon_file.is_file() && canon_file.starts_with(&canon_root))
+}
+
 fn tab_target_active(conn: &Connection, tab: &TabRef) -> AppResult<bool> {
+    if tab.entity_type == "build_file" {
+        return build_file_tab_active(conn, &tab.entity_id);
+    }
     let table = match tab.entity_type.as_str() {
         "project" => "project",
         "task" => "task",
         "note" => "note",
+        "research_source" => "research_source",
+        "decision_log" => "decision_log",
+        "container" => "container",
         _ => return Ok(false),
     };
     let n: i64 = conn.query_row(

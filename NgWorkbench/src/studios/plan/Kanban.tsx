@@ -3,19 +3,11 @@ import { command } from '../../core-api/client';
 import { errorMessage } from '../../core-api/errors';
 import type { Task, TaskStatus } from '../../core-api/types';
 import { useWorkspace } from '../../workspace/context';
-
-const STATUSES: TaskStatus[] = ['todo', 'in_progress', 'done', 'cancelled'];
-
-const STATUS_LABEL: Record<TaskStatus, string> = {
-  todo: 'To do',
-  in_progress: 'In progress',
-  done: 'Done',
-  cancelled: 'Cancelled',
-};
+import { TASK_STATUS_LABELS, TASK_STATUS_OPTIONS } from './task-labels';
 
 function nextStatus(status: TaskStatus): TaskStatus {
-  const index = STATUSES.indexOf(status);
-  return STATUSES[(index + 1) % STATUSES.length];
+  const index = TASK_STATUS_OPTIONS.indexOf(status);
+  return TASK_STATUS_OPTIONS[(index + 1) % TASK_STATUS_OPTIONS.length];
 }
 
 interface KanbanProps {
@@ -69,7 +61,7 @@ export function Kanban({ projectId }: KanbanProps) {
     [],
   );
 
-  const grouped = STATUSES.map((status) => ({
+  const grouped = TASK_STATUS_OPTIONS.map((status) => ({
     status,
     tasks: tasks.filter((t) => t.status === status),
   }));
@@ -87,11 +79,11 @@ export function Kanban({ projectId }: KanbanProps) {
           <div
             key={column.status}
             className="kanban__column"
-            aria-label={STATUS_LABEL[column.status]}
+            aria-label={TASK_STATUS_LABELS[column.status]}
           >
             <div className="kanban__column__header">
               <span className="kanban__column__title">
-                {STATUS_LABEL[column.status]}
+                {TASK_STATUS_LABELS[column.status]}
               </span>
               <span className="kanban__column__count">{column.tasks.length}</span>
             </div>
@@ -113,7 +105,7 @@ export function Kanban({ projectId }: KanbanProps) {
                 >
                   <span className="kanban__card__title">{task.title}</span>
                   <span className="kanban__card__status">
-                    {STATUS_LABEL[task.status]}
+                    {TASK_STATUS_LABELS[task.status]}
                   </span>
                   {task.estimate_minutes !== null && task.estimate_minutes > 0 ? (
                     <span className="kanban__card__estimate">

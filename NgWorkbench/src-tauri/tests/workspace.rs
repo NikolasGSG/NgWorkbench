@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use ngworkbench_lib::core::domain::{ArtifactLink, Note, Project, Task};
+use ngworkbench_lib::core::domain::{ArtifactLink, Container, Note, Project, Task};
 use ngworkbench_lib::core::graph;
 use ngworkbench_lib::core::persistence::open_cache;
 use ngworkbench_lib::core::repositories;
@@ -145,6 +145,65 @@ fn find_artifact_window_skips_excluded_label() {
         find_artifact_window(&conn, "task", "nope", "main").unwrap(),
         None
     );
+    cleanup(&p);
+}
+
+#[test]
+fn sanitize_keeps_live_container_tabs_and_drops_deleted_ones() {
+    let p = tmp("container-tabs");
+    let conn = open_cache(&p, &KEY).unwrap();
+    let project = Project::new("Demo", "/tmp/demo").unwrap();
+    repositories::create_project(&conn, &project).unwrap();
+    let live = Container::new(&project.id, "document", "Brief", "documents/brief.md").unwrap();
+    repositories::create_container(&conn, &live).unwrap();
+    let gone = Container::new(&project.id, "canvas", "Old map", "canvases/old-map.canvas").unwrap();
+    repositories::create_container(&conn, &gone).unwrap();
+    repositories::soft_delete_container(&conn, &gone.id).unwrap();
+    let s = state_with_tabs(vec![
+        tab("container", &live.id),
+        tab("container", &gone.id),
+        tab("container", "missing-id"),
+    ]);
+    let clean = sanitize_window_state(&conn, &s).unwrap();
+    assert_eq!(clean.tabs, vec![tab("container", &live.id)]);
+    assert_eq!(clean.active_tab, Some(tab("container", &live.id)));
+    cleanup(&p);
+}
+
+#[test]
+fn sanitize_keeps_live_build_file_tabs_and_drops_missing_or_deleted() {
+    use ngworkbench_lib::core::build::{encode_build_file_tab_id, BuildRepo};
+    let p = tmp("build-file-tabs");
+    let conn = open_cache(&p, &KEY).unwrap();
+    let project = Project::new("Demo", "/tmp/demo").unwrap();
+    repositories::create_project(&conn, &project).unwrap();
+
+    let base = std::env::temp_dir().join(format!("ngw-ws-buildfile-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(base.join("src")).unwrap();
+    std::fs::create_dir_all(base.join(".git")).unwrap();
+    std::fs::write(base.join("src/main.rs"), "fn main() {}\n").unwrap();
+    let canonical = base.canonicalize().unwrap();
+    let repo = BuildRepo::new(&project.id, &canonical.to_string_lossy(), "repo").unwrap();
+    repositories::create_build_repo(&conn, &repo).unwrap();
+
+    let live_id = encode_build_file_tab_id(&repo.id, "src/main.rs");
+    let missing_id = encode_build_file_tab_id(&repo.id, "src/gone.rs");
+    let escape_id = encode_build_file_tab_id(&repo.id, "../outside.rs");
+    let s = state_with_tabs(vec![
+        tab("build_file", &live_id),
+        tab("build_file", &missing_id),
+        tab("build_file", &escape_id),
+        tab("build_file", "malformed"),
+    ]);
+    let clean = sanitize_window_state(&conn, &s).unwrap();
+    assert_eq!(clean.tabs, vec![tab("build_file", &live_id)]);
+
+    // Once the repo link is soft-deleted, its file tabs drop too.
+    repositories::soft_delete_build_repo(&conn, &repo.id).unwrap();
+    let clean = sanitize_window_state(&conn, &s).unwrap();
+    assert!(clean.tabs.is_empty());
+    let _ = std::fs::remove_dir_all(&base);
     cleanup(&p);
 }
 

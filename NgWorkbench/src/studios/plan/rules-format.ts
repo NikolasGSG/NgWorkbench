@@ -11,9 +11,13 @@ import type {
   RuleTriggerKind,
   TaskStatus,
 } from '../../core-api/types';
+import {
+  TASK_PRIORITY_LABELS,
+  TASK_PRIORITY_OPTIONS,
+  TASK_STATUS_LABELS,
+  TASK_STATUS_OPTIONS,
+} from './task-labels';
 
-export const STATUS_OPTIONS: TaskStatus[] = ['todo', 'in_progress', 'done', 'cancelled'];
-export const PRIORITY_OPTIONS: Priority[] = ['low', 'medium', 'high', 'urgent'];
 export const TRIGGER_OPTIONS: RuleTriggerKind[] = [
   'task_created',
   'status_changed',
@@ -30,20 +34,6 @@ export const GATE_CHECK_OPTIONS: GateCheck[] = ['estimate_set', 'dependencies_do
 export const MAX_RULE_ACTIONS = 4;
 export const MAX_DUE_IN_DAYS = 3650;
 export const MAX_ESTIMATE_MINUTES = 100_000;
-
-export const STATUS_LABELS: Record<TaskStatus, string> = {
-  todo: 'To do',
-  in_progress: 'In progress',
-  done: 'Done',
-  cancelled: 'Cancelled',
-};
-
-export const PRIORITY_LABELS: Record<Priority, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  urgent: 'Urgent',
-};
 
 export const TRIGGER_LABELS: Record<RuleTriggerKind, string> = {
   task_created: 'When a task is created',
@@ -198,8 +188,8 @@ export function defaultActionValue(kind: RuleActionKind): string {
 /// Client-side mirror of the Rust action-value validation.
 export function isValidActionValue(kind: RuleActionKind, value: string): boolean {
   const v = value.trim();
-  if (kind === 'set_status') return (STATUS_OPTIONS as string[]).includes(v);
-  if (kind === 'set_priority') return (PRIORITY_OPTIONS as string[]).includes(v);
+  if (kind === 'set_status') return (TASK_STATUS_OPTIONS as string[]).includes(v);
+  if (kind === 'set_priority') return (TASK_PRIORITY_OPTIONS as string[]).includes(v);
   if (!/^\d+$/.test(v)) return false;
   const n = Number(v);
   if (kind === 'set_estimate') return n >= 0 && n <= MAX_ESTIMATE_MINUTES;
@@ -258,9 +248,9 @@ export function validateDraft(draft: RuleDraft): string | null {
 export function formatActionValue(kind: RuleActionKind, value: string): string {
   switch (kind) {
     case 'set_status':
-      return STATUS_LABELS[value as TaskStatus] ?? value;
+      return TASK_STATUS_LABELS[value as TaskStatus] ?? value;
     case 'set_priority':
-      return PRIORITY_LABELS[value as Priority] ?? value;
+      return TASK_PRIORITY_LABELS[value as Priority] ?? value;
     case 'set_estimate':
       return `${value} min`;
     case 'set_due_in_days':
@@ -273,9 +263,9 @@ export function formatCurrentValue(kind: RuleActionKind, currentValue: string): 
   if (currentValue === '') return 'not set';
   switch (kind) {
     case 'set_status':
-      return STATUS_LABELS[currentValue as TaskStatus] ?? currentValue;
+      return TASK_STATUS_LABELS[currentValue as TaskStatus] ?? currentValue;
     case 'set_priority':
-      return PRIORITY_LABELS[currentValue as Priority] ?? currentValue;
+      return TASK_PRIORITY_LABELS[currentValue as Priority] ?? currentValue;
     case 'set_estimate':
       return `${currentValue} min`;
     case 'set_due_in_days': {
@@ -294,8 +284,8 @@ export function describeTrigger(rule: RuleShape): string {
   if (rule.trigger_kind === 'task_created') return 'When a task is created';
   if (rule.trigger_kind === 'manual') return 'When you run it on demand';
   const from =
-    rule.trigger_from_status !== null ? STATUS_LABELS[rule.trigger_from_status] : null;
-  const to = rule.trigger_to_status !== null ? STATUS_LABELS[rule.trigger_to_status] : null;
+    rule.trigger_from_status !== null ? TASK_STATUS_LABELS[rule.trigger_from_status] : null;
+  const to = rule.trigger_to_status !== null ? TASK_STATUS_LABELS[rule.trigger_to_status] : null;
   if (rule.trigger_kind === 'status_gate') {
     if (from !== null && to !== null) return `Before a task moves from ${from} to ${to}`;
     if (to !== null) return `Before a task moves to ${to}`;
@@ -309,9 +299,9 @@ export function describeTrigger(rule: RuleShape): string {
 
 export function describeConditions(rule: RuleShape): string {
   const parts: string[] = [];
-  if (rule.condition_status !== null) parts.push(`status is ${STATUS_LABELS[rule.condition_status]}`);
+  if (rule.condition_status !== null) parts.push(`status is ${TASK_STATUS_LABELS[rule.condition_status]}`);
   if (rule.condition_priority !== null) {
-    parts.push(`priority is ${PRIORITY_LABELS[rule.condition_priority]}`);
+    parts.push(`priority is ${TASK_PRIORITY_LABELS[rule.condition_priority]}`);
   }
   return parts.join(' and ');
 }

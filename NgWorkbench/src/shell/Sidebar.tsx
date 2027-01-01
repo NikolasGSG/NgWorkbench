@@ -13,7 +13,6 @@ export function Sidebar() {
     activeStudio,
     setActiveStudio,
     activeProjectId,
-    setActiveProjectId,
     openArtifact,
     dbError,
   } = useWorkspace();
@@ -78,7 +77,8 @@ export function Sidebar() {
   }, [searchQuery]);
 
   const selectProject = (project: Project) => {
-    setActiveProjectId(project.id);
+    // openArtifact switches the active project only after the dirty-tab guard
+    // allows it, so Cancel leaves the previous project selected.
     void openArtifact({ entity_type: 'project', entity_id: project.id });
   };
 

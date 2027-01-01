@@ -21,4 +21,12 @@ describe('filterPaletteItems', () => {
   it('returns nothing when nothing matches', () => {
     expect(filterPaletteItems(items, 'zzz')).toEqual([]);
   });
+
+  it('matches edit command keys as well as label and hint', () => {
+    const withKeys = [
+      { id: 'save', label: 'Save changes', hint: 'Editor', keys: '⌘/Ctrl+S' },
+      { id: 'find', label: 'Find in file', hint: 'Editor', keys: '⌘/Ctrl+F' },
+    ];
+    expect(filterPaletteItems(withKeys, 'ctrl+f').map((i) => i.id)).toEqual(['find']);
+  });
 });

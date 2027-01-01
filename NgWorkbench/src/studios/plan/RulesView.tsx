@@ -26,10 +26,6 @@ import {
   MAX_DUE_IN_DAYS,
   MAX_ESTIMATE_MINUTES,
   MAX_RULE_ACTIONS,
-  PRIORITY_LABELS,
-  PRIORITY_OPTIONS,
-  STATUS_LABELS,
-  STATUS_OPTIONS,
   TRIGGER_LABELS,
   TRIGGER_OPTIONS,
   allowsApprovalChoice,
@@ -45,6 +41,12 @@ import {
   validateDraft,
 } from './rules-format';
 import type { RuleDraftAction, RuleFormState, RuleShape } from './rules-format';
+import {
+  TASK_PRIORITY_LABELS,
+  TASK_PRIORITY_OPTIONS,
+  TASK_STATUS_LABELS,
+  TASK_STATUS_OPTIONS,
+} from './task-labels';
 
 interface RulesViewProps {
   projectId: string | null;
@@ -52,14 +54,14 @@ interface RulesViewProps {
 
 const DEFAULT_ACTION: RuleDraftAction = { kind: 'set_priority', value: 'low' };
 
-const STATUS_OPTION_NODES = STATUS_OPTIONS.map((s) => (
+const STATUS_OPTION_NODES = TASK_STATUS_OPTIONS.map((s) => (
   <option key={s} value={s}>
-    {STATUS_LABELS[s]}
+    {TASK_STATUS_LABELS[s]}
   </option>
 ));
-const PRIORITY_OPTION_NODES = PRIORITY_OPTIONS.map((p) => (
+const PRIORITY_OPTION_NODES = TASK_PRIORITY_OPTIONS.map((p) => (
   <option key={p} value={p}>
-    {PRIORITY_LABELS[p]}
+    {TASK_PRIORITY_LABELS[p]}
   </option>
 ));
 const ACTION_KIND_OPTION_NODES = ACTION_KIND_OPTIONS.map((k) => (

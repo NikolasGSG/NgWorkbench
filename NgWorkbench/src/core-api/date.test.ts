@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { todayStartMs, isDueToday, isOverdue, formatDueDate } from './date';
+import {
+  todayStartMs,
+  isDueToday,
+  isOverdue,
+  formatDueDate,
+  utcOffsetMinutes,
+} from './date';
 
 describe('date helpers', () => {
   it('todayStartMs returns midnight of today', () => {
@@ -27,5 +33,14 @@ describe('date helpers', () => {
 
   it('formatDueDate returns dash for null', () => {
     expect(formatDueDate(null)).toBe('—');
+  });
+
+  it('utcOffsetMinutes returns minutes east of UTC', () => {
+    const west = { getTimezoneOffset: () => 480 } as Date;
+    expect(utcOffsetMinutes(west)).toBe(-480);
+    const east = { getTimezoneOffset: () => -120 } as Date;
+    expect(utcOffsetMinutes(east)).toBe(120);
+    const real = new Date(2025, 0, 15, 12, 0, 0);
+    expect(utcOffsetMinutes(real)).toBe(-real.getTimezoneOffset());
   });
 });

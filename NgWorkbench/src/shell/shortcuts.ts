@@ -2,6 +2,21 @@
 // shell owns the DOM listener and dispatch. Non-palette shortcuts yield to
 // text fields so typing is never hijacked; Cmd+K always toggles the palette.
 
+/// Keys handled by the shell resolver below. The editor shortcut sheet lists
+/// these rows, so a shell shortcut change has one source of truth (E6).
+export interface ShellShortcutRow {
+  keys: string;
+  label: string;
+}
+
+export const SHELL_SHORTCUTS: ShellShortcutRow[] = [
+  { keys: '⌘/Ctrl+K', label: 'Open the command palette' },
+  { keys: '⌘/Ctrl+W', label: 'Close the active tab' },
+  { keys: '⌘/Ctrl+\\', label: 'Show or hide the inspector' },
+  { keys: '⌘/Ctrl+Shift+N', label: 'Open a new window' },
+  { keys: '⌘/Ctrl+1…9', label: 'Switch studio' },
+];
+
 export type ShortcutAction =
   | { type: 'palette' }
   | { type: 'studio'; index: number }

@@ -11,6 +11,10 @@ import { DecisionLog } from './DecisionLog';
 import { RulesView } from './RulesView';
 import { SavedViewManager } from './SavedViewManager';
 import { CriticalPathView } from './CriticalPathView';
+import { TimeReports } from './TimeReports';
+import { RecurringView } from './RecurringView';
+import { WeeklyPlanner } from './WeeklyPlanner';
+import { HealthView } from './HealthView';
 import type { SavedViewFilter } from '../../core-api/types';
 
 type PlanView =
@@ -23,7 +27,11 @@ type PlanView =
   | 'decisions'
   | 'rules'
   | 'saved-views'
-  | 'critical-path';
+  | 'critical-path'
+  | 'reports'
+  | 'recurring'
+  | 'week'
+  | 'health';
 
 const VIEW_LABELS: Record<PlanView, string> = {
   board: 'Board',
@@ -36,11 +44,17 @@ const VIEW_LABELS: Record<PlanView, string> = {
   rules: 'Rules',
   'saved-views': 'Saved Views',
   'critical-path': 'Critical Path',
+  reports: 'Reports',
+  recurring: 'Recurring',
+  week: 'Week',
+  health: 'Health',
 };
 
 /// Plan studio (Stage A): task board, task list, today/backlog views,
-/// project/portfolio dashboard, time tracking, decision log, rules &amp;
-/// automation, saved views, and milestones &amp; phases for the active project.
+/// project/portfolio dashboard, time tracking, time reports, decision log,
+/// rules &amp; automation, saved views, critical path, time reports, recurring
+/// tasks, weekly planner, project health, and milestones &amp; phases for the
+/// active project (health is portfolio-wide).
 /// No studio-to-studio imports.
 export default function PlanStudio() {
   const { activeProjectId } = useWorkspace();
@@ -52,29 +66,51 @@ export default function PlanStudio() {
     setView('list');
   };
 
-  if (activeProjectId === null) {
-    return (
-      <section className="studio">
-        <h1 className="studio__title">Plan</h1>
+  // Portfolio health works without an active project; every other view needs one.
+  const renderView = (): React.ReactNode => {
+    if (view === 'health') {
+      return <HealthView />;
+    }
+    if (activeProjectId === null) {
+      return (
         <p className="studio__placeholder">
-          Select a project from the sidebar to plan its tasks.
+          Select a project from the sidebar to plan its tasks. Project health is
+          available without a project — open the Health tab.
         </p>
-      </section>
-    );
-  }
-
-  const ViewComponent: React.FC = {
-    board: () => <Kanban projectId={activeProjectId} />,
-    list: () => <TaskList projectId={activeProjectId} filter={appliedFilter} />,
-    today: () => <TodayView projectId={activeProjectId} />,
-    backlog: () => <BacklogView projectId={activeProjectId} />,
-    dashboard: () => <ProjectDashboard projectId={activeProjectId} />,
-    time: () => <TimeTracker projectId={activeProjectId} />,
-    decisions: () => <DecisionLog projectId={activeProjectId} />,
-    rules: () => <RulesView projectId={activeProjectId} />,
-    'saved-views': () => <SavedViewManager projectId={activeProjectId} onApplyView={handleApplyView} />,
-    'critical-path': () => <CriticalPathView projectId={activeProjectId} />,
-  }[view];
+      );
+    }
+    const projectId = activeProjectId;
+    switch (view) {
+      case 'board':
+        return <Kanban projectId={projectId} />;
+      case 'list':
+        return <TaskList projectId={projectId} filter={appliedFilter} />;
+      case 'today':
+        return <TodayView projectId={projectId} />;
+      case 'backlog':
+        return <BacklogView projectId={projectId} />;
+      case 'dashboard':
+        return <ProjectDashboard projectId={projectId} />;
+      case 'time':
+        return <TimeTracker projectId={projectId} />;
+      case 'decisions':
+        return <DecisionLog projectId={projectId} />;
+      case 'rules':
+        return <RulesView projectId={projectId} />;
+      case 'saved-views':
+        return <SavedViewManager projectId={projectId} onApplyView={handleApplyView} />;
+      case 'critical-path':
+        return <CriticalPathView projectId={projectId} />;
+      case 'reports':
+        return <TimeReports projectId={projectId} />;
+      case 'recurring':
+        return <RecurringView projectId={projectId} />;
+      case 'week':
+        return <WeeklyPlanner projectId={projectId} />;
+      default:
+        return null;
+    }
+  };
 
   return (
     <section className="studio studio--plan">
@@ -98,8 +134,10 @@ export default function PlanStudio() {
         </div>
       </header>
       <div className="studio__surface">
-        <ViewComponent />
-        <MilestonesPhases projectId={activeProjectId} />
+        {renderView()}
+        {activeProjectId !== null && view !== 'health' ? (
+          <MilestonesPhases projectId={activeProjectId} />
+        ) : null}
       </div>
     </section>
   );

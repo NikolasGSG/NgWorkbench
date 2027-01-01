@@ -38,7 +38,24 @@ export function Inspector() {
               ? await command<{ title: string } | null>('get_task', { id: selection.entity_id })
               : selection.entity_type === 'note'
                 ? await command<{ title: string } | null>('get_note', { id: selection.entity_id })
-                : null;
+                : selection.entity_type === 'research_source'
+                  ? await command<{ title: string } | null>('get_research_source', {
+                      id: selection.entity_id,
+                    }).catch(() => null)
+                  : selection.entity_type === 'decision_log'
+                    ? await command<{ title: string } | null>('get_decision', {
+                        id: selection.entity_id,
+                      }).catch(() => null)
+                : selection.entity_type === 'container'
+                  ? await command<{ title: string } | null>('get_container', {
+                      id: selection.entity_id,
+                    }).catch(() => null)
+                  : selection.entity_type === 'build_file'
+                    ? await command<{ name: string } | null>('get_repo_file_info', {
+                        repoId: selection.entity_id.split('::')[0] ?? '',
+                        relativePath: selection.entity_id.split('::').slice(1).join('::'),
+                      }).catch(() => null)
+                    : null;
         const title =
           record !== null && 'name' in record
             ? record.name

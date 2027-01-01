@@ -112,3 +112,28 @@ describe('parseWindowState (O-02.3)', () => {
     expect(parsed.active_tab).toBeNull();
   });
 });
+
+describe('container tabs (E1)', () => {
+  const container = (id: string): TabRef => ({ entity_type: 'container', entity_id: id });
+
+  it('opens, focuses, and closes container tabs like other artifacts', () => {
+    let s = openTab(defaultWindowState(), container('c1'));
+    s = openTab(s, container('c2'));
+    expect(s.active_tab).toEqual(container('c2'));
+    s = openTab(s, container('c1'));
+    expect(s.tabs).toEqual([container('c1'), container('c2')]);
+    expect(s.active_tab).toEqual(container('c1'));
+    const closed = closeTab(s, container('c1'));
+    expect(closed.tabs).toEqual([container('c2')]);
+    expect(closed.active_tab).toEqual(container('c2'));
+  });
+
+  it('parseWindowState keeps container tabs and dedupes them by key', () => {
+    const parsed = parseWindowState({
+      tabs: [container('c1'), { entity_type: 'container', entity_id: 'c1' }, container('c2')],
+      active_tab: container('c2'),
+    });
+    expect(parsed.tabs).toEqual([container('c1'), container('c2')]);
+    expect(parsed.active_tab).toEqual(container('c2'));
+  });
+});
